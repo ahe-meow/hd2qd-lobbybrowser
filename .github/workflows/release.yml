@@ -29,17 +29,19 @@ jobs:
           dotnet-version: 8.0.x
 
       # the version the tag names is the assembly version, whatever the csproj says
+      # (no -o here: the plugin embeds helper/bin/Release/net48/HD2QD.LobbyBrowser.Helper.exe,
+      # which -o would move)
       - name: Build the plugin and the stand-alone program
         shell: pwsh
         run: |
           $version = "$env:GITHUB_REF_NAME".TrimStart("v")
-          dotnet build src/HD2QD.LobbyBrowser.csproj -c Release -p:Version=$version -o out/plugin
+          dotnet build src/HD2QD.LobbyBrowser.csproj -c Release -p:Version=$version
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          dotnet build standalone/HD2QD.LobbyBrowser.exe.csproj -c Release -p:Version=$version -o out/exe
+          dotnet build standalone/HD2QD.LobbyBrowser.exe.csproj -c Release -p:Version=$version
           if ($LASTEXITCODE -ne 0) { exit 1 }
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item out/plugin/HD2QD.LobbyBrowser.dll out/HD2QD.LobbyBrowser.dll
-          Copy-Item out/exe/HD2QD.LobbyBrowser.exe out/HD2QD.LobbyBrowser.exe
+          Copy-Item src/bin/Release/net48/HD2QD.LobbyBrowser.dll out/HD2QD.LobbyBrowser.dll
+          Copy-Item standalone/bin/Release/net48/HD2QD.LobbyBrowser.exe out/HD2QD.LobbyBrowser.exe
 
       - name: Verify the plugin contract
         shell: pwsh
