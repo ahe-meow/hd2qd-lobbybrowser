@@ -229,6 +229,11 @@ the plugin contract of
 [docs/plugin-authors.md](https://github.com/ahe-meow/hd2qd-plugins/blob/main/docs/plugin-authors.md);
 `--offline` skips the live scan, `--window` opens the window and writes `window.png`.
 
+Released by `.github/workflows/release.yml`: pushing a tag (`git tag v1.10.1 && git push origin v1.10.1`)
+builds both files with that version on a runner GitHub hosts, runs the same checks, attests their
+build provenance and publishes the release. The community plugin list needs that attestation, so a
+file built by `build.bat` locally is not listed; do not replace a release's file by hand.
+
 ---
 
 # HD2QD 大厅搜索器

@@ -1,0 +1,65 @@
+# Release workflow for HD2QD.LobbyBrowser. Pushing a tag such as v1.10.1:
+#   1. builds the plugin and the stand-alone program on a runner GitHub hosts, with assembly
+#      version 1.10.1;
+#   2. runs tests/Verify.exe --offline on the plugin;
+#   3. has GitHub attest that the files were built from that tag's commit (build provenance);
+#   4. publishes the release with both attached.
+# The community list's check requires step 3 for every version added after 2026-11-29 (see
+# pat-pat-patrick/hd2qd-plugins, README, Community plugins, Requirements 2). Do not upload a file
+# by hand afterwards: one built anywhere else has no attestation.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write       # publish the release
+  id-token: write       # sign the attestation
+  attestations: write   # store the attestation
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      # the version the tag names is the assembly version, whatever the csproj says
+      - name: Build the plugin and the stand-alone program
+        shell: pwsh
+        run: |
+          $version = "$env:GITHUB_REF_NAME".TrimStart("v")
+          dotnet build src/HD2QD.LobbyBrowser.csproj -c Release -p:Version=$version -o out/plugin
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet build standalone/HD2QD.LobbyBrowser.exe.csproj -c Release -p:Version=$version -o out/exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item out/plugin/HD2QD.LobbyBrowser.dll out/HD2QD.LobbyBrowser.dll
+          Copy-Item out/exe/HD2QD.LobbyBrowser.exe out/HD2QD.LobbyBrowser.exe
+
+      - name: Verify the plugin contract
+        shell: pwsh
+        run: |
+          dotnet build tests/Verify.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          tests/bin/Release/net48/Verify.exe out/HD2QD.LobbyBrowser.dll --offline
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            out/HD2QD.LobbyBrowser.dll
+            out/HD2QD.LobbyBrowser.exe
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" `
+            out/HD2QD.LobbyBrowser.dll out/HD2QD.LobbyBrowser.exe `
+            --verify-tag --generate-notes
