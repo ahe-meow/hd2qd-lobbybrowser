@@ -437,6 +437,10 @@ namespace Hd2Qd.Verify
                     && words.Contains("start_hint") && words.Contains("steam_not_running"));
                 Check(lang + " names the region filter", words.Contains("filter_region_all") &&
                     words.Contains("filter_region_n") && words.Contains("region_pick") && words.Contains("region_count"));
+                // the ping column is a Steam-relay measurement, never a host P2P RTT: say so
+                Check(lang + " labels the relay, not host P2P", words.Contains("\"ping_tip\"") &&
+                    (lang == "en" ? words.Contains("not to the host") && words.Contains("\"col_ping\": \"Relay\"")
+                        : words.Contains("不是到房主") && words.Contains("\"col_ping\": \"中继\"")));
             }
             var room = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
             Check("room carries map, variant and joined state", room != null

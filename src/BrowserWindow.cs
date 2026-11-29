@@ -512,6 +512,9 @@ namespace Hd2Qd.LobbyBrowser
                     Margin = new Thickness(0, 0, AlignRight[i] ? 16 : 10, 0),
                 };
                 if (Numeric[i]) text.FontFamily = Theme.Font("Mono");
+                // the ping column is to Steam's relay, not to the host — say so on hover,
+                // because no lobby publishes a host IP and the two numbers are not comparable
+                if (Heads[i] == "col_ping") text.ToolTip = Words.Get(_lang, "ping_tip");
                 if (SortOf[i].HasValue)
                 {
                     var key = SortOf[i].Value;

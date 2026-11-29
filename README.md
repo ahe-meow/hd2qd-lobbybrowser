@@ -82,6 +82,10 @@ Shenzhen), so rooms in the same region but in different cities can be told apart
 to the region's closest relay is the anchor, and the estimate grows with the distance between the
 two. Hosts whose published coordinates coincide legitimately show the same number — the lobby does
 not publish a host IP, so this is not a measured round trip to the host and never pretends to be.
+The column is labelled **Relay** and its tooltip says so plainly: it is the latency to Steam's relay
+for the lobby's region, **not** the P2P round trip to the host that the game displays. The two are
+not comparable — an accelerator speeds up the game process, not the separate scan helper or the
+Steam client, so switching it on does not move this column.
 
 The short-lived scan helper calls Steamworks `ISteamNetworkingUtils` (`InitRelayNetworkAccess`,
 `GetDirectPingToPOP` / `GetPingToDataCenter`, `GetPOPList`) while its Steam session is up and brings
@@ -275,6 +279,9 @@ the plugin contract of
 显示的数字是**根据这个房主坐标和本机位置推算的**：以 Steam 实测的该区域最近中继延迟为基准，
 按两地距离增减。房主公布的坐标相同，数值自然相同——大厅不公布房主 IP，这不是到房主的实测往返，
 `≈` 就是"地理估算"的标记，不冒充实测值。
+列头写作**中继**并在悬停提示里讲明：这是到大厅所在地区 Steam 中继的延迟，**不是**游戏里显示的你到房主的
+P2P 往返延迟，两者不能对比。加速器加速的是游戏进程，不是独立的扫描 helper 或 Steam 客户端；
+开关加速器不会改变这一列。
 
 短命的扫描 helper 在 Steam 会话仍开着时调用 Steamworks `ISteamNetworkingUtils`
 （`InitRelayNetworkAccess`、`GetDirectPingToPOP` / `GetPingToDataCenter`、`GetPOPList`），把区域实测值随扫描结果带回。
