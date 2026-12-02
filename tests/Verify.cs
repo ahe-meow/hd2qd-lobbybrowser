@@ -514,19 +514,20 @@ namespace Hd2Qd.Verify
             {
                 var flags = BindingFlags.NonPublic | BindingFlags.Static;
                 var type = asm.GetType("Hd2Qd.LobbyBrowser.JoinLink", false);
-                var launch = type?.GetMethod("LaunchUrl", flags);
-                if (launch == null) { Check("join launch URL follows game state", false, "LaunchUrl missing"); return; }
-                var url = (string)launch.Invoke(null, new object[] { 109775241936126970UL });
+                var urlMethod = type?.GetMethod("Url", flags);
+                if (urlMethod == null) { Check("join uses Steam joinlobby URI", false, "Url missing"); return; }
+                var url = (string)urlMethod.Invoke(null, new object[] { 109775241936126970UL, "", "76561198055677224" });
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
-                var branches = page.Contains("running ? JoinLink.Url(room.Lobby, room.HostId, _self) : JoinLink.LaunchUrl(room.Lobby)");
-                Check("join launch URL follows game state",
-                    url == "steam://rungameid/553850//+connect_lobby%20109775241936126970" && branches,
-                    "url=" + url + " branches=" + branches);
+                var original = page.Contains("var url = JoinLink.Url(room.Lobby, room.HostId, _self);") &&
+                    page.Contains("var running = GameRunning();");
+                Check("join uses Steam joinlobby URI",
+                    url == "steam://joinlobby/553850/109775241936126970/76561198055677224" && original,
+                    "url=" + url + " original=" + original);
             }
             catch (Exception e)
             {
-                Check("join launch URL follows game state", false, (e.InnerException ?? e).Message);
+                Check("join uses Steam joinlobby URI", false, (e.InnerException ?? e).Message);
             }
         }
 

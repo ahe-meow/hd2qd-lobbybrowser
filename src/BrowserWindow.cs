@@ -1361,10 +1361,16 @@ namespace Hd2Qd.LobbyBrowser
             catch { return false; }
         }
 
-        /// <summary>Join: a running game gets a joinlobby callback; a closed game is started with
-        /// +connect_lobby through rungameid. The current Steam client no longer starts a closed
-        /// game from joinlobby alone, while launching the game first and then joining drops the
-        /// invitation into a process whose Steamworks has not started yet.</summary>
+        /// <summary>Join: one steam://joinlobby, which Steam itself turns into a launch when the
+        /// game is closed — the client starts it with "+connect_lobby &lt;lobby&gt;" and the game
+        /// joins as it boots, the same mechanism its own launch options use (a lobby that does
+        /// not exist leaves the game at its menu, which is how players skip the intro).
+        ///
+        /// Starting the game first, as 1.3.0 did, makes Steam believe a game is already running:
+        /// it then hands the lobby to the running-game callback, in a process that has not started
+        /// its Steamworks yet, and the request is dropped. Valve's own note on the invitation flow
+        /// says it plainly — closed game: "+connect_lobby" on the command line; running game:
+        /// GameLobbyJoinRequested_t.</summary>
         void Join()
         {
             var room = _list.SelectedItem as Room;
@@ -1373,11 +1379,11 @@ namespace Hd2Qd.LobbyBrowser
                 SetStatus(Words.Get(_lang, "no_selection"));
                 return;
             }
-            var running = GameRunning();
-            var url = running ? JoinLink.Url(room.Lobby, room.HostId, _self) : JoinLink.LaunchUrl(room.Lobby);
+            var url = JoinLink.Url(room.Lobby, room.HostId, _self);
             var where = room.PlanetText + " · " + room.DifficultyText;
             try
             {
+                var running = GameRunning();
                 SetStatus(Words.F(_lang, running ? "join_sent" : "join_launching", where));
                 Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
                 if (!running) WatchLaunch();

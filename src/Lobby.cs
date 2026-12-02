@@ -313,11 +313,6 @@ namespace Hd2Qd.LobbyBrowser
         internal static string Url(ulong lobby, string host, string self) =>
             "steam://joinlobby/" + AppId + "/" + lobby + "/" + (string.IsNullOrEmpty(host) ? (string.IsNullOrEmpty(self) ? "0" : self) : host);
 
-        /// <summary>A closed game is started through Steam with +connect_lobby, which Steam passes
-        /// to the game's launch command line; a joinlobby URL only reaches a game already running.</summary>
-        internal static string LaunchUrl(ulong lobby) =>
-            "steam://rungameid/" + AppId + "//+connect_lobby%20" + lobby.ToString(CultureInfo.InvariantCulture);
-
         /// <summary>A Steam ID a lobby may name: 17 digits in the individual-account range.</summary>
         internal static bool IsSteamId(string id)
         {
