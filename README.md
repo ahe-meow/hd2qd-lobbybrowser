@@ -48,14 +48,16 @@ menu shows live player counts — each sector's total next to its name, each pla
 it, both warm yellow when anyone is there — and sorts sectors and planets by them, busiest first.
 A background timer keeps those counts fresh, so the menu is right even before a scan.
 
-The filter row is one line of three groups, a hairline between them: what opens something
-(Refresh, Planet, Difficulty, Mission, Map, Variant, Region, Presets), the three fronts as chips, and the four switches —
-each a short word on the row (Public, Session, Not full, SOS) with the whole sentence in its tip,
-so the row does not wrap into a ragged second line. A **planet** picked in the picker (search;
-**Select all** / **Invert** for the rows the search shows; a front's chip takes all of its planets)
-makes the scan ask Steam for exactly those planets; a
-**mission** filter narrows the results already in hand, so it costs no scan. **Presets** keep a set of all of that under a name (planets, fronts,
-difficulty, the switches, the missions, the regions, the sort) and put it back with one click; they live in
+The filter row is one line of two groups with a hairline between them: the menus (Planet, Front,
+Difficulty, Mission, Map, Variant, Region, Presets) and the four toggle buttons (Public, Session,
+Not full, SOS) — each a short word with the whole sentence in its tip — with a yellow **Refresh**
+docked at the far right. The **Front** menu lists the three races with the room count of the current
+results; ticking one narrows the visible rows at once and never starts a scan. A **planet** picked
+in the picker (search; **Select all** / **Invert** for the rows the search shows) makes the scan ask
+Steam for exactly those planets; with none picked, one worldwide answer. **Mission**, **Map**,
+**Variant** and **Region** filters narrow the results already in hand, so they cost no scan.
+**Presets** keep a set of all of that under a name (planets, fronts, difficulty, the switches,
+the missions, the regions, the sort) and put it back with one click; they live in
 `presets.json` in the plugin's folder in the manager's settings. Each name has its own line with
 **Load** and **Delete** beside it, so a long list costs one line a preset — a card of the manager's,
 not a menu item per action.
@@ -128,8 +130,7 @@ Steam's.
 
 The window speaks **HD2QD's own language**: the manager gives a tag when it opens the window, and
 its settings file (`gui.json`, "lang") is read too, so a window opened after the manager's language
-was changed follows it. The button at the right of the filter row switches this window between 中文
-and English — or back to following HD2QD — and keeps the choice beside the presets.
+was changed follows it. There is no language button or per-window choice.
 
 The plugin ships an icon of its own (`src/app.ico`, a ringed planet against deep space in the manager's colours),
 which the manager reads for the 20×20 picture on the plugin's card and for the content of a
@@ -138,8 +139,8 @@ title-bar button — a button the manager gives only to the plugins in its own o
 card and no title-bar button.
 
 The window is drawn in the manager's own theme and never in WPF's: the ground and card of
-`Ground900`/`Ground700`, `Ghost` and `Primary` buttons, `Chip` for the fronts, `Tick` for the
-switches, banded rows with the chosen one filled yellow, the thin dark scrollbar. The theme is
+`Ground900`/`Ground700`, `Ghost` and `Primary` buttons, `ToggleChip` for the four switches,
+banded rows with the chosen one filled yellow, the thin dark scrollbar. The theme is
 taken from the running manager (`Application.Current.TryFindResource`); `Ui.xaml` holds the same
 styles with their colours written out, for when it is not the manager drawing — a test window, or
 an older manager. The content root paints no ground of its own: the manager's `Ground900` behind a
@@ -200,9 +201,7 @@ Steam's own banner.
   written from the DLL's own resource and replaced when the plugin updates; `presets.json`, the
   presets the player saved; `planets.json`, the last planet table and any rate-limit cooldown;
   `platforms.json`, the host platforms PlayFab named, with when it named them; `location.json`,
-  this PC's approximate latitude/longitude for the room estimates, looked up at most weekly;
-  `language.txt`, the window's language when it was set to something other than HD2QD's (no file:
-  follow). No log.
+  this PC's approximate latitude/longitude for the room estimates, looked up at most weekly. No log.
 - **Contacts:** the Steam client on this PC (local); `https://api.helldivers2.dev/api/v1/planets`
   for the planet table (once per five minutes, with the identifying headers that API asks for);
   PlayFab's `974a9` title (`https://974a9.playfabapi.com`) for host platforms, signed in with the
@@ -254,11 +253,13 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 建立时间取自大厅自己公布的创建时间戳，窗口开着时会跟着实际时间走：不足 1 分钟显示 `<1分钟`，
 1–15 分钟显示如 `12分钟前`，超过 15 分钟显示 `>15分钟`，Steam 没给出可用时间则显示 `未知`。
 
-筛选行是一整行三组，组间一条细线：能展开的（刷新、星球、难度、任务、地图、变种、地区、预设）、三条战线 chip、四个开关——
-开关在行内用短词（公开房 / 有会话 / 未满员 / SOS），完整含义放在悬停提示里，这样一行不会被挤成参差的第二行。
-**星球**选择器（可搜索，**全选 / 反选**只作用于搜索后可见的行，战线 chip 一键全选该战线）让扫描只向 Steam 要这些星球；**任务**筛选只作用于已有结果、
-不重新扫描。**地区**沿用上游实现：Steam 的七个地区（AS / NA / EU / OC / SA / ME / AF）共用一个可搜索、
-可全选 / 反选的菜单，项旁是当前结果里的房间数；过滤发生在房间数据读出之后，不会写进 Steam 查询。
+筛选行是一整行两组，组间一条细线：能展开的（星球、战线、难度、任务、地图、变种、地区、预设）和四个
+toggle 按钮（公开房 / 有会话 / 未满员 / SOS，完整含义在悬停提示里），最右侧是黄色的**刷新**。
+**战线**菜单列出三个种族及当前结果里的房间数，勾选后立即缩小列表，不触发扫描。**星球**选择器
+（可搜索，**全选 / 反选**只作用于搜索后可见的行）让扫描只向 Steam 要这些星球；不挑星球时只查一次
+全球列表。**任务**、**地图**、**变种**和**地区**筛选只作用于已有结果、不重新扫描。地区沿用上游实现：
+Steam 的七个地区（AS / NA / EU / OC / SA / ME / AF）共用一个可搜索、可全选 / 反选的菜单，项旁是当前
+结果里的房间数；过滤发生在房间数据读出之后，不会写进 Steam 查询。
 变种表的中文取自游戏本体官方简中本地化（从游戏数据文件提取，非转译），并补上上游数据尚未收录的
 2026 年末两个虫族变种：**腐蚀变种**（Caustic Strain，效果 1430/1431）与**毒瘴变种**（Noxious Strain，效果 1433/1434）。
 打开插件即自动刷新（同上游）；Steam 未启动时列表区域会直接说明。
@@ -306,15 +307,14 @@ Steam 没测到的区域才回退到原项目的办法：对 `sdr_pops.json` 节
 公开 / 好友 / 私密。
 
 窗口说的是 **HD2QD 自己的语言**：管理器打开窗口时会给出语言标签，插件还会读它的设置文件（`gui.json` 的
-"lang"），所以在管理器里改过语言之后再打开的窗口会跟着变。筛选行最右侧的按钮把**本窗口**在 中文 / English 之间
-切换，或切回“跟随 HD2QD”，选择与预设放在一起。
+"lang"），所以在管理器里改过语言之后再打开的窗口会跟着变。没有语言按钮，也不提供本窗口单独的语言选择。
 
 插件自带一个图标（`src/app.ico`：管理器配色下的“深空带环行星”），管理器用它画插件卡片上的 20×20 图标，
 也用作标题栏按钮的内容——但**标题栏按钮只给官方清单里的插件**（`PluginFiles.HasButton` 要查 `OfficialOf`），
 从文件添加的插件只有卡片图标，没有标题栏按钮。
 
 窗口用的是管理器自己的主题，不是 WPF 默认控件：`Ground900`/`Ground700` 的底与卡片、`Ghost` 与
-`Primary` 按钮、`Chip` 战线、`Tick` 开关、隔行底色与选中行黄底、细窄深色滚动条。主题优先取运行中的
+`Primary` 按钮、`ToggleChip` 四个开关、隔行底色与选中行黄底、细窄深色滚动条。主题优先取运行中的
 管理器（`Application.Current.TryFindResource`）；`Ui.xaml` 是同一套样式写明颜色的副本，供非管理器
 绘制时使用（测试窗口、旧版管理器）。内容区不再自己刷底色：直接透出管理器标签页（或窗口宿主）的
 `Ground900`，这样 Quick Deploy 0.25 的亚克力纹理能透上来，不会被第二层底色盖成中间发黑。
@@ -334,7 +334,8 @@ Steam 没测到的区域才回退到原项目的办法：对 `sdr_pops.json` 节
 
 **独立运行：**从 release 取 `HD2QD.LobbyBrowser.exe` 直接运行。单文件，不需要管理器、旁边不需要
 DLL。标题栏和边框由程序按插件同款主题自绘，没有 Windows 原生标题栏和状态栏；界面与插件完全相同，
-共用同一份设置（`%LOCALAPPDATA%\HD2QD.LobbyBrowser`），随 Windows 显示语言切换中英文。
+共用同一份设置（`%LOCALAPPDATA%\HD2QD.LobbyBrowser`）；没有 HD2QD 可读时按 Windows 显示语言取中英文，
+同样没有语言按钮。
 
 **作为插件：**
 
@@ -372,7 +373,7 @@ Steam 自己那串 breakpad 文本。
 - **写**：都在管理器设置目录 `%USERPROFILE%\.hd2-mod-cli\lobbybrowser` 下：`HD2QD.LobbyBrowser.Helper.<版本>.exe`
   （来自 DLL 内嵌资源，升级时替换）、`presets.json`（玩家保存的预设）、`planets.json`（上次的星球表与限流冷却）、
   `platforms.json`（PlayFab 给出的房主平台及时间）、`location.json`（本机大致经纬度，用于房间延迟估算，
-  每周最多查一次）、`language.txt`（本窗口的语言，跟随管理器时不写）。不写日志。
+  每周最多查一次）。不写日志。
 - **联网**：本机 Steam 客户端（本地）；`https://api.helldivers2.dev/api/v1/planets`（星球表，最多每五分钟一次，
   带该接口要求的标识头）；PlayFab 的 `974a9` 标题（`https://974a9.playfabapi.com`）查房主平台——用 Steam 票据
   登录，每个跨平台房主一次资料请求；`ipinfo.io`（失败则 `ipwho.is`）查本机大致位置，每周最多一次；

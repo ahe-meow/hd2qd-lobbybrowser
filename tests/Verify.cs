@@ -372,19 +372,16 @@ namespace Hd2Qd.Verify
                 lt1 + " / " + min + " / " + gt + " / " + unknown);
         }
 
-        /// <summary>The language rule: a manager tag maps onto the two this plugin has, the
-        /// player's choice is read from its own file and beats the manager's, and following
-        /// reads the manager's gui.json as it stands.</summary>
+        /// <summary>The language rule: a manager tag maps onto the two this plugin has, and the
+        /// manager's own gui.json wins over the tag it handed over. No per-window option remains.</summary>
         static void CheckLanguage(Assembly asm)
         {
             try
             {
                 var type = asm.GetType("Hd2Qd.LobbyBrowser.Language");
-                if (type == null) { Check("language follows and overrides", false, "Language missing"); return; }
+                if (type == null) { Check("language follows HD2QD", false, "Language missing"); return; }
                 var flags = BindingFlags.NonPublic | BindingFlags.Static;
                 var tagOf = type.GetMethod("Tag", flags);
-                var choose = type.GetMethod("Choose", flags);
-                var chosen = type.GetMethod("Chosen", flags);
                 var manager = type.GetMethod("Manager", flags);
 
                 var zhTw = (string)tagOf.Invoke(null, new object[] { "zh-TW" });
@@ -395,19 +392,61 @@ namespace Hd2Qd.Verify
                 File.WriteAllText(Path.Combine(home, "gui.json"), "{\"lang\":\"en\"}");
                 var fromFile = (string)manager.Invoke(null, new object[] { home, "zh-CN" });
 
-                choose.Invoke(null, new object[] { home, "zh-CN" });
-                var kept = (string)chosen.Invoke(null, new object[] { home });
+                var src = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var languageSrc = File.ReadAllText(Path.Combine(src, "Language.cs"));
+                var pageText = File.ReadAllText(Path.Combine(src, "BrowserWindow.cs"));
+                var noChoice = !languageSrc.Contains("Choose(") && !languageSrc.Contains("Chosen(") &&
+                    !pageText.Contains("PickLanguage") && !pageText.Contains("DockPanel.SetDock(language") &&
+                    !pageText.Contains("if (state == null) _page.Refresh();");
 
-                choose.Invoke(null, new object[] { home, null });
-                var cleared = chosen.Invoke(null, new object[] { home });
-
-                Check("language follows and overrides",
-                    zhTw == "zh-CN" && fr == "en" && fromFile == "en" && kept == "zh-CN" && cleared == null,
-                    "zh-TW=" + zhTw + " fr=" + fr + " gui=" + fromFile + " chosen=" + (kept ?? "null") + " cleared=" + (cleared == null ? "null" : cleared));
+                Check("language follows HD2QD",
+                    zhTw == "zh-CN" && fr == "en" && fromFile == "en" && noChoice,
+                    "zh-TW=" + zhTw + " fr=" + fr + " gui=" + fromFile + " noChoice=" + noChoice);
             }
             catch (Exception e)
             {
-                Check("language follows and overrides", false, (e.InnerException ?? e).Message);
+                Check("language follows HD2QD", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>The front filter is a pure set check: empty or all three means no filter, and
+        /// a room with no front survives only when no subset is selected.</summary>
+        static void CheckFrontFilterBehavior(Assembly asm)
+        {
+            try
+            {
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var page = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
+                var all = page?.GetMethod("AllFronts", flags);
+                var match = page?.GetMethod("MatchesFront", flags);
+                var frontField = roomType?.GetField("Front", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (all == null || match == null || frontField == null)
+                {
+                    Check("front filter edge cases behave", false, "helpers missing"); return;
+                }
+                HashSet<string> Set(params string[] fronts) => new HashSet<string>(fronts);
+                object RoomWith(string front)
+                {
+                    var room = Activator.CreateInstance(roomType, true);
+                    frontField.SetValue(room, front);
+                    return room;
+                }
+                bool All(HashSet<string> fronts) => (bool)all.Invoke(null, new object[] { fronts });
+                bool Match(HashSet<string> fronts, string front) =>
+                    (bool)match.Invoke(null, new object[] { fronts, RoomWith(front) });
+                var three = new[] { "Terminids", "Automatons", "Illuminate" };
+                var ok = All(Set()) && All(Set(three)) && !All(Set("Terminids")) && !All(Set("Terminids", "Automatons")) &&
+                    Match(Set(), null) && Match(Set(three), null) && !Match(Set("Terminids"), null) &&
+                    Match(Set("Terminids"), "Terminids") && !Match(Set("Terminids"), "Automatons");
+                var words = asm.GetType("Hd2Qd.LobbyBrowser.Words", false);
+                var format = words?.GetMethod("F", BindingFlags.Public | BindingFlags.Static);
+                var zero = format == null ? "" : (string)format.Invoke(null, new object[] { "zh-CN", "front_count", new object[] { 0 } });
+                Check("front filter edge cases behave", ok && zero == "0 个房间", "all=" + ok + " zero=" + zero);
+            }
+            catch (Exception e)
+            {
+                Check("front filter edge cases behave", false, (e.InnerException ?? e).Message);
             }
         }
 
@@ -536,6 +575,37 @@ namespace Hd2Qd.Verify
                     pageText.Contains("void PickRegions()") && pageText.Contains("MatchesRegion(r)") &&
                     pageText.Contains("_regions.Contains(room.Region.Trim().ToUpperInvariant())") &&
                     pageText.Contains("var items = new[] { \"AS\", \"NA\", \"EU\", \"OC\", \"SA\", \"ME\", \"AF\" }"));
+                Check("front menu filters current rows locally",
+                    pageText.Contains("void PickFronts()") && pageText.Contains("front_count") &&
+                    pageText.Contains("MatchesFront(_fronts, r)") &&
+                    pageText.Contains("internal static bool AllFronts(HashSet<string> fronts)") &&
+                    !pageText.Contains("filters.Fronts.Add") && !pageText.Contains("Live.Pick("));
+                var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
+                var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
+                Check("front menu is translated",
+                    new[] { "filter_front_all", "filter_front_n", "front_pick", "front_count" }
+                        .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")));
+                var wordsType = asm.GetType("Hd2Qd.LobbyBrowser.Words", false);
+                var get = wordsType?.GetMethod("Get", BindingFlags.Public | BindingFlags.Static);
+                string Label(string lang, string key) => get == null ? "" : (string)get.Invoke(null, new object[] { lang, key });
+                var labels = new[] { "filter_planet_all", "filter_front_all", "diff_any", "filter_mission_all", "filter_map_all", "filter_variant_all", "filter_region_all" };
+                Check("default filter labels are short",
+                    labels.All(k => Label("zh-CN", k).Length <= 3 && Label("en", k).Length <= 10) &&
+                    pageText.Contains("Padding = new Thickness(8, 0, 8, 0)"));
+                var uiText = File.ReadAllText(Path.Combine(root, "Ui.xaml"));
+                Check("switches are toggle buttons",
+                    pageText.Contains("new ToggleButton") && pageText.Contains("Theme.S(\"ToggleChip\")") &&
+                    uiText.Contains("x:Key=\"ToggleChip\" TargetType=\"ToggleButton\"") &&
+                    uiText.Contains("Property=\"IsChecked\" Value=\"True\"") &&
+                    !pageText.Contains("CheckBox Tick("));
+                Check("refresh is primary and docked right",
+                    pageText.Contains("Farm(Words.Get(lang, \"refresh\"), \"Primary\")") &&
+                    pageText.Contains("DockPanel.SetDock(_refresh, Dock.Right)") &&
+                    !pageText.Contains("bar.Children.Add(_refresh)"));
+                Check("worldwide scan reports a worldwide scan",
+                    pageText.Contains("SetProgress(\"steam\", 0, 0, null, lang)") &&
+                    pageText.Contains("found_world_ok") &&
+                    enText.Contains("\"found_world_ok\"") && zhText.Contains("\"found_world_ok\""));
                 // The Join row must keep its bottom frame when no progress is showing: the
                 // status/detail pair is one stack, and the hairline lives outside that flow.
                 Check("bottom frame survives an idle scan",
@@ -554,7 +624,7 @@ namespace Hd2Qd.Verify
                 Check("determinate progress eases to its target",
                     pageText.Contains("new DoubleAnimation(_progressScale.ScaleX, target, TimeSpan.FromMilliseconds(280))") &&
                     pageText.Contains("EasingMode.EaseOut") && pageText.Contains("FillBehavior.HoldEnd"));
-                Check("open refreshes at once, like upstream", pageText.Contains("if (state == null) _page.Refresh();") &&
+                Check("open refreshes at once, like upstream", pageText.Contains("_page.Refresh();") &&
                     pageText.Contains("SteamRunning()") && pageText.Contains("steam_not_running") &&
                     pageText.Contains("Live.Warm(_home)"));
                 // 0.25's acrylic paints Ground900 translucent behind a tab. A second, opaque
@@ -679,6 +749,7 @@ namespace Hd2Qd.Verify
             CheckProgress(asm);
             CheckAge(asm);
             CheckLanguage(asm);
+            CheckFrontFilterBehavior(asm);
             CheckTabAndUpstream(asm, path);
 
             // ---- a live scan through the plugin's own command ----

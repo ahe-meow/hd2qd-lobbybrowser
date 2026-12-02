@@ -116,6 +116,36 @@
     </Setter>
   </Style>
 
+  <!-- switch buttons: the same chip, but a ToggleButton because the manager's Chip targets CheckBox -->
+  <Style x:Key="ToggleChip" TargetType="ToggleButton">
+    <Setter Property="FontFamily" Value="{StaticResource Ui}"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Margin" Value="0,3,6,3"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="b" Background="Transparent" BorderBrush="{StaticResource Grid}" BorderThickness="1" Padding="8,0" MinHeight="34">
+            <ContentPresenter VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="b" Property="Background" Value="{StaticResource Grid}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="b" Property="Background" Value="{StaticResource Yellow}"/>
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Yellow}"/>
+              <Setter Property="Foreground" Value="{StaticResource TapeInk}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- a tick in a list: a square of the grid's colour, yellow with a dark mark when taken -->
   <Style x:Key="Tick" TargetType="CheckBox">
     <Setter Property="FontFamily" Value="{StaticResource Ui}"/>

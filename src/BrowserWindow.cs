@@ -48,7 +48,6 @@ namespace Hd2Qd.LobbyBrowser
         readonly Grid _root = new Grid();
         readonly Dictionary<string, object> _host;
         readonly string _home;
-        readonly string _handed;
         readonly Action _closed;
         LobbyPage _page;
 
@@ -59,9 +58,8 @@ namespace Hd2Qd.LobbyBrowser
             _home = host != null && host.TryGetValue("home", out var home) ? home as string : null;
             War.Warm(_home);                   // upstream WAR.warm(): variants ready before the first scan
             Live.Warm(_home);                  // upstream STATS.warm(): planet counts for the menu
-            _handed = Words.Lang(host);
-            Lang = Language.Chosen(_home) ?? Language.Manager(_home, _handed);
-            Show(null);
+            Lang = Language.Manager(_home, Words.Lang(host));
+            Show();
         }
 
         /// <summary>The manager calls this once when it closes our tab: stop the timers and let
@@ -86,25 +84,15 @@ namespace Hd2Qd.LobbyBrowser
 
         internal void Refresh() => _page.Refresh();
 
-        /// <summary>Another language for this window, or (null) HD2QD's own again. The choice is
-        /// kept beside the presets; the body is drawn once more in it with what it already knew.</summary>
-        internal void Switch(string tag)
-        {
-            var state = _page.Save();
-            Language.Choose(_home, tag);
-            Lang = tag ?? Language.Manager(_home, _handed);
-            Show(state);
-        }
-
-        void Show(LobbyPage.State state)
+        void Show()
         {
             _page?.Stop();
             _root.Children.Clear();
-            _page = new LobbyPage(Lang, _host, this, state);
+            _page = new LobbyPage(Lang, _host, this);
             _root.Children.Add(_page.Root);
-            // upstream refreshes on open: a first visit scans right away with whatever filters
-            // were restored; if Steam is not running the list area says so instead
-            if (state == null) _page.Refresh();
+            // upstream refreshes on open: scan right away; if Steam is not running the list
+            // area says so instead
+            _page.Refresh();
         }
     }
 
@@ -154,13 +142,14 @@ namespace Hd2Qd.LobbyBrowser
             FontSize = 13, Foreground = Theme.B("Muted"), HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(40),
         };
-        readonly List<CheckBox> _fronts = new List<CheckBox>();
-        readonly CheckBox _publicOnly;
-        readonly CheckBox _hideNoSession;
-        readonly CheckBox _hideFull;
-        readonly CheckBox _sosOnly;
+        readonly HashSet<string> _fronts = new HashSet<string> { "Terminids", "Automatons", "Illuminate" };
+        readonly ToggleButton _publicOnly;
+        readonly ToggleButton _hideNoSession;
+        readonly ToggleButton _hideFull;
+        readonly ToggleButton _sosOnly;
         readonly Button _refresh;
         readonly Button _planetButton;
+        readonly Button _frontButton;
         readonly Button _difficulty;
         readonly Button _missionButton;
         readonly Button _mapButton;
@@ -194,7 +183,7 @@ namespace Hd2Qd.LobbyBrowser
         LobbyShell _shell;
         int _scannedPlanets;
 
-        internal LobbyPage(string lang, Dictionary<string, object> host, LobbyShell shell, State state)
+        internal LobbyPage(string lang, Dictionary<string, object> host, LobbyShell shell)
         {
             _lang = lang;
             _shell = shell;
@@ -228,12 +217,14 @@ namespace Hd2Qd.LobbyBrowser
             _foot = host != null && host.TryGetValue("foot", out var foot) ? foot as Action<string, string> : null;
             _askText = host != null && host.TryGetValue("ask_text", out var ask) ? ask as Func<string, string, string, string> : null;
 
-            _refresh = Farm(Words.Get(lang, "refresh"), "Ghost");
+            _refresh = Farm(Words.Get(lang, "refresh"), "Primary");
             _refresh.ToolTip = Words.Get(lang, "refresh_tip");
             _refresh.Click += (s, e) => Refresh();
 
             _planetButton = Farm(Words.Get(lang, "filter_planet_all"), "Ghost");
             _planetButton.Click += (s, e) => PickPlanets();
+            _frontButton = Farm(Words.Get(lang, "filter_front_all"), "Ghost");
+            _frontButton.Click += (s, e) => PickFronts();
             _difficulty = Farm(Words.Get(lang, "diff_any"), "Ghost");
             _difficulty.Click += (s, e) => PickDifficulty();
             _missionButton = Farm(Words.Get(lang, "filter_mission_all"), "Ghost");
@@ -257,11 +248,10 @@ namespace Hd2Qd.LobbyBrowser
             };
             _join.Click += (s, e) => Join();
 
-            // three groups on one line — the filters that open something, the fronts, the
-            // switches — with a hairline between them, so a wrapped line never reads as one run
+            // two groups on one line — the menus and the switches — with a hairline between them
             var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-            bar.Children.Add(_refresh);
             bar.Children.Add(_planetButton);
+            bar.Children.Add(_frontButton);
             bar.Children.Add(_difficulty);
             bar.Children.Add(_missionButton);
             bar.Children.Add(_mapButton);
@@ -269,21 +259,10 @@ namespace Hd2Qd.LobbyBrowser
             bar.Children.Add(_regionButton);
             bar.Children.Add(_presetButton);
             bar.Children.Add(Rule());
-            foreach (var front in new[] { "Terminids", "Automatons", "Illuminate" })
-            {
-                var chip = new CheckBox
-                {
-                    Content = Tables.FrontShort(front, lang), Tag = front, IsChecked = true, Style = Theme.S("Chip"),
-                    ToolTip = Tables.FrontName(front, lang),
-                };
-                _fronts.Add(chip);
-                bar.Children.Add(chip);
-            }
-            bar.Children.Add(Rule());
-            _publicOnly = Tick(lang, "tick_public", "public_only", true);
-            _hideNoSession = Tick(lang, "tick_nosession", "hide_nosession", true);
-            _hideFull = Tick(lang, "tick_full", "hide_full", false);
-            _sosOnly = Tick(lang, "tick_sos", "sos_only", false);
+            _publicOnly = Toggle(lang, "tick_public", "public_only", true);
+            _hideNoSession = Toggle(lang, "tick_nosession", "hide_nosession", true);
+            _hideFull = Toggle(lang, "tick_full", "hide_full", false);
+            _sosOnly = Toggle(lang, "tick_sos", "sos_only", false);
             bar.Children.Add(_publicOnly);
             bar.Children.Add(_hideNoSession);
             bar.Children.Add(_hideFull);
@@ -333,17 +312,9 @@ namespace Hd2Qd.LobbyBrowser
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            // the filters left, the language of this window at the right edge of the same row
-            var language = new Button
-            {
-                Content = _lang == Language.Zh ? "中文" : "EN",
-                Style = Theme.S("Ghost"), MinHeight = 36, Padding = new Thickness(14, 0, 14, 0),
-                VerticalAlignment = VerticalAlignment.Center, ToolTip = Words.Get(lang, "language"),
-            };
-            language.Click += (s, e) => PickLanguage(language);
             var top = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-            DockPanel.SetDock(language, Dock.Right);
-            top.Children.Add(language);
+            DockPanel.SetDock(_refresh, Dock.Right);
+            top.Children.Add(_refresh);
             top.Children.Add(bar);
             Grid.SetRow(top, 0);
             Grid.SetRow(card, 1);
@@ -356,124 +327,17 @@ namespace Hd2Qd.LobbyBrowser
             Root = root;
 
             BuildHeader();
-            if (state != null)
-            {
-                Restore(state);
-                foreach (var room in _rooms) room.Dress(lang);   // a language switch rebuilds the body
-            }
-            _showHint = state == null || state.Rooms.Count == 0;
+            _showHint = true;
             ShowRows();
-            if (state != null && state.Rooms.Count > 0) SetFoundText(state.Rooms.Count);
-            else SetStatus(Words.Get(lang, "ready"));
+            SetStatus(Words.Get(lang, "ready"));
         }
 
         internal FrameworkElement Root { get; }
 
-        /// <summary>What a language switch carries over: the filters in hand, the rows already
-        /// scanned (with their pings), and how many planets the scan asked about.</summary>
-        internal sealed class State
-        {
-            internal List<Room> Rooms = new List<Room>();
-            internal HashSet<int> Planets = new HashSet<int>();
-            internal HashSet<string> Missions = new HashSet<string>();
-            internal HashSet<int> Maps = new HashSet<int>();
-            internal HashSet<string> Vars = new HashSet<string>();
-            internal HashSet<string> Regions = new HashSet<string>();
-            internal HashSet<int> Difficulties = new HashSet<int>();
-            internal string SelfLobby = "";
-            internal Room SelfRoom;
-            internal List<string> Fronts = new List<string>();
-            internal int Difficulty;
-            internal bool PublicOn = true;
-            internal bool NoSessionOn = true;
-            internal bool FullOn;
-            internal bool SosOn;
-            internal int Sort;
-            internal bool SortDesc;
-            internal string Self = "0";
-            internal int PlanetsScanned;
-        }
-
-        internal State Save() => new State
-        {
-            Rooms = _rooms,
-            Planets = new HashSet<int>(_planets),
-            Missions = new HashSet<string>(_missions),
-            Maps = new HashSet<int>(_mapSel),
-            Vars = new HashSet<string>(_varSel),
-            Regions = new HashSet<string>(_regions),
-            Difficulties = new HashSet<int>(_difficulties),
-            SelfLobby = _selfLobby,
-            SelfRoom = _selfRoom,
-            Fronts = _fronts.Where(box => box.IsChecked == true).Select(box => (string)box.Tag).ToList(),
-            Difficulty = _difficultyValue,
-            PublicOn = _publicOnly.IsChecked == true,
-            NoSessionOn = _hideNoSession.IsChecked == true,
-            FullOn = _hideFull.IsChecked == true,
-            SosOn = _sosOnly.IsChecked == true,
-            Sort = (int)_sort,
-            SortDesc = _sortDesc,
-            Self = _self,
-            PlanetsScanned = _scannedPlanets,
-        };
-
-        void Restore(State state)
-        {
-            _rooms = state.Rooms;
-            _self = state.Self;
-            _scannedPlanets = state.PlanetsScanned;
-            _planets.Clear();
-            foreach (var planet in state.Planets) _planets.Add(planet);
-            _missions.Clear();
-            foreach (var hash in state.Missions) _missions.Add(hash);
-            _mapSel.Clear();
-            foreach (var map in state.Maps) _mapSel.Add(map);
-            _varSel.Clear();
-            foreach (var variant in state.Vars) _varSel.Add(variant);
-            _regions.Clear();
-            foreach (var region in state.Regions) _regions.Add(region);
-            _difficulties.Clear();
-            foreach (var diff in state.Difficulties) _difficulties.Add(diff);
-            _selfLobby = state.SelfLobby ?? "";
-            _selfRoom = state.SelfRoom;
-            _difficultyValue = state.Difficulty;
-            if (_difficultyValue > 0) _difficulty.Content = Words.F(_lang, "diff_n", _difficultyValue);
-            _publicOnly.IsChecked = state.PublicOn;
-            _hideNoSession.IsChecked = state.NoSessionOn;
-            _hideFull.IsChecked = state.FullOn;
-            _sosOnly.IsChecked = state.SosOn;
-            foreach (var box in _fronts) box.IsChecked = state.Fronts.Contains((string)box.Tag);
-            _sort = (Sort)state.Sort;
-            _sortDesc = state.SortDesc;
-            BuildHeader();
-            UpdateFilterLabels();
-        }
-
-        /// <summary>The two languages of this plugin, and the manager's own: the choice is the
-        /// window's (kept beside the presets), and following HD2QD is what it starts with.</summary>
-        void PickLanguage(Button anchor)
-        {
-            CloseFloats();
-            var chosen = Language.Chosen(_home);
-            var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
-            WatchMenu(menu);
-            var zh = new MenuItem { Header = "中文", IsCheckable = true, IsChecked = _lang == Language.Zh };
-            zh.Click += (s, e) => _shell.Switch(Language.Zh);
-            var en = new MenuItem { Header = "English", IsCheckable = true, IsChecked = _lang == Language.En };
-            en.Click += (s, e) => _shell.Switch(Language.En);
-            var follow = new MenuItem { Header = Words.Get(_lang, "lang_follow"), IsCheckable = true, IsChecked = chosen == null };
-            follow.Click += (s, e) => _shell.Switch(null);
-            menu.Items.Add(zh);
-            menu.Items.Add(en);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(follow);
-            menu.IsOpen = true;
-        }
-
         Button Farm(string text, string style) => new Button
         {
             Content = text, Style = Theme.S(style), MinHeight = 34,
-            Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0),
+            Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 0),
         };
 
         /// <summary>A hairline between two groups of the filter row: the manager's grid colour,
@@ -485,9 +349,9 @@ namespace Hd2Qd.LobbyBrowser
         };
 
         /// <summary>A switch: a short word on the row, the whole sentence in its tip.</summary>
-        CheckBox Tick(string lang, string key, string tip, bool on) => new CheckBox
+        ToggleButton Toggle(string lang, string key, string tip, bool on) => new ToggleButton
         {
-            Content = Words.Get(lang, key), IsChecked = on, Style = Theme.S("Tick"),
+            Content = Words.Get(lang, key), IsChecked = on, Style = Theme.S("ToggleChip"),
             ToolTip = Words.Get(lang, tip), FontSize = 12,
             Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
         };
@@ -641,6 +505,30 @@ namespace Hd2Qd.LobbyBrowser
                 xaml += "</Grid></DataTemplate>";
                 return xaml;
             }
+        }
+
+        /// <summary>The three races are a local row filter with the room count of the current
+        /// results, like mission/map/region. Picking one never starts another scan.</summary>
+        void PickFronts()
+        {
+            CloseFloats();
+            var items = new[] { "Terminids", "Automatons", "Illuminate" }.Select(front => new Picker.Item
+            {
+                Key = front,
+                Text = Tables.FrontShort(front, _lang),
+                Note = Words.F(_lang, "front_count", _rooms.Count(r => r.Front == front)),
+                On = _fronts.Contains(front),
+            }).ToList();
+            _openPopup = Picker.Show(_frontButton, Words.Get(_lang, "front_pick"), Words.Get(_lang, "filter_search"),
+                Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
+                Words.Get(_lang, "filter_empty"), items, () =>
+                {
+                    _fronts.Clear();
+                    foreach (var item in items.Where(i => i.On)) _fronts.Add(item.Key);
+                    UpdateFilterLabels();
+                    ShowRows();
+                });
+            WatchPopup(_openPopup);
         }
 
         /// <summary>V28: the difficulties are ticks, not one menu choice. An empty set is "any";
@@ -961,7 +849,7 @@ namespace Hd2Qd.LobbyBrowser
         {
             Name = name,
             Planets = _planets.ToList(),
-            Fronts = _fronts.Where(box => box.IsChecked == true).Select(box => (string)box.Tag).ToList(),
+            Fronts = _fronts.ToList(),
             Difficulty = _difficultyValue,
             Difficulties = _difficulties.ToList(),
             Maps = _mapSel.ToList(),
@@ -980,7 +868,8 @@ namespace Hd2Qd.LobbyBrowser
         {
             _planets.Clear();
             foreach (var planet in preset.Planets) _planets.Add(planet);
-            foreach (var box in _fronts) box.IsChecked = preset.Fronts.Contains((string)box.Tag);
+            _fronts.Clear();
+            foreach (var front in preset.Fronts) _fronts.Add(front);
             _difficultyValue = preset.Difficulty;
             _difficulty.Content = preset.Difficulty <= 0 ? Words.Get(_lang, "diff_any") : Words.F(_lang, "diff_n", preset.Difficulty);
             _difficulties.Clear();
@@ -1018,6 +907,9 @@ namespace Hd2Qd.LobbyBrowser
             _planetButton.Content = _planets.Count == 0
                 ? Words.Get(_lang, "filter_planet_all")
                 : Words.F(_lang, "filter_planet_n", _planets.Count);
+            _frontButton.Content = AllFronts(_fronts)
+                ? Words.Get(_lang, "filter_front_all")
+                : Words.F(_lang, "filter_front_n", _fronts.Count);
             _missionButton.Content = _missions.Count == 0
                 ? Words.Get(_lang, "filter_mission_all")
                 : Words.F(_lang, "filter_mission_n", _missions.Count);
@@ -1068,6 +960,9 @@ namespace Hd2Qd.LobbyBrowser
             return _sortDesc ? -result : result;
         }
 
+        internal static bool AllFronts(HashSet<string> fronts) => fronts.Count == 0 || fronts.Count == 3;
+        internal static bool MatchesFront(HashSet<string> fronts, Room room) =>
+            AllFronts(fronts) || (room.Front != null && fronts.Contains(room.Front));
         bool MatchesMission(Room room) => _missions.Count == 0 || _missions.Contains(room.MissionHash ?? "");
         bool MatchesMap(Room room) => _mapSel.Count == 0 || room.MapTypes.Any(t => _mapSel.Contains(t));
         bool MatchesVariant(Room room) => _varSel.Count == 0 || room.Variants.Any(v => _varSel.Contains(v));
@@ -1079,7 +974,7 @@ namespace Hd2Qd.LobbyBrowser
         /// what the list shows and what the count in the status bar speaks of.</summary>
         void ShowRows()
         {
-            var rooms = _rooms.Where(r => MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)).ToList();
+            var rooms = _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)).ToList();
             rooms.Sort(Compare);
             // V28: the room you joined stays at the top even after a refresh, and even when a
             // filter would otherwise hide it — the cached room is used when it is not in the list.
@@ -1111,7 +1006,7 @@ namespace Hd2Qd.LobbyBrowser
         void SetFoundText(int count)
         {
             var text = _scannedPlanets == 0
-                ? Words.F(_lang, "found_world", count)
+                ? Words.F(_lang, "found_world_ok", count)
                 : Words.F(_lang, "found", count, _scannedPlanets);
             SetStatus(_note == null ? text : text + " · " + _note);
         }
@@ -1267,11 +1162,8 @@ namespace Hd2Qd.LobbyBrowser
                 HideFull = _hideFull.IsChecked == true,
                 SosOnly = _sosOnly.IsChecked == true,
             };
-            // a planet named means exactly that planet: the fronts only decide what the scan picks
+            // a planet named means exactly that planet; the front menu is a local row filter
             filters.Planets.AddRange(_planets);
-            if (_planets.Count == 0)
-                foreach (var box in _fronts)
-                    if (box.IsChecked == true) filters.Fronts.Add((string)box.Tag);
             return filters;
         }
 
@@ -1295,29 +1187,17 @@ namespace Hd2Qd.LobbyBrowser
             }
             _busy = true;
             _refresh.IsEnabled = false;
-            SetProgress("planets", 0, 0, null, lang);
+            SetProgress("steam", 0, 0, null, lang);
             _showHint = false;
             _empty.Visibility = Visibility.Collapsed;
             var filters = Read();
-            var manual = _planets.Count > 0;
-            var fronts = filters.Fronts.ToList();
-            // V28: with several difficulties ticked, Live only needs to know "a filter is on"
-            // to pick the deeper set of planets; the exact values are applied to the rows here.
-            var difficulty = _difficulties.Count > 0 ? 1 : _difficultyValue;
             var variants = _varSel.ToList();
             var dispatcher = _shell.Host != null ? _shell.Host.Dispatcher : Dispatcher.CurrentDispatcher;
             Task.Run(() =>
             {
                 string note = null;
-                if (!manual)
-                {
-                    // the game's planet table is read here, once per five minutes at most, and
-                    // never in the helper: a scan then asks the API for nothing at all
-                    var targets = Live.Pick(fronts, difficulty, _home, lang, out note);
-                    filters.Planets.AddRange(targets);
-                }
-                // A variant lives on planets, not in lobby data. Include those planets even when
-                // they are not among the busiest ones picked above, or the filter finds nothing.
+                // No planet named: one worldwide answer. A variant lives on planets, not in
+                // lobby data, so its planets are still named even for that answer.
                 filters.Planets.AddRange(War.PlanetsFor(War.Effects(_home), variants));
                 var planets = filters.Planets.Distinct().Take(20).ToList();
                 dispatcher.BeginInvoke((Action)(() => SetProgress("steam", 0, 0, planets, lang)));

@@ -26,8 +26,8 @@ namespace Hd2Qd.LobbyBrowser
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             Theme.Adopt();
 
-            // the same folder the plugin uses when HD2QD passes no home: presets, language choice,
-            // planet cache and the released helper all live here, never beside the exe.
+            // the same folder the plugin uses when HD2QD passes no home: presets, planet cache
+            // and the released helper all live here, never beside the exe.
             var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "HD2QD.LobbyBrowser");
             var host = new Dictionary<string, object>
