@@ -73,12 +73,13 @@ new width; stages without a counter send a short packet in from the left and out
 fading at both edges instead of bouncing off a margin. No percentage is displayed — only the
 planet scan has a real counter, and the other stages show a moving packet instead of inventing one.
 
-**Join** — bottom right, or a double-click, or Enter — opens
-`steam://joinlobby/553850/<lobby>/<host>` and nothing else. When the game is closed, Steam itself
-starts it with `+connect_lobby <lobby>` and the game joins as it boots; that is Valve's own
-invitation path (`+connect_lobby` is the argument Helldivers 2's launch options use). Starting the
-game first and joining afterwards does **not** work — the client then believes a game already runs
-and hands the lobby to the running-game callback, in a process whose Steamworks has not started.
+**Join** — bottom right, or a double-click, or Enter — has two paths. With the game running it
+opens `steam://joinlobby/553850/<lobby>/<host>`, which Steam delivers to the running game as
+`GameLobbyJoinRequested_t`. With the game closed it opens
+`steam://rungameid/553850//+connect_lobby%20<lobby>`: Steam starts the game with `+connect_lobby
+<lobby>` and it joins while booting, Valve's own invitation path. The current Steam client no
+longer starts a closed game from a `joinlobby` URL in our tests, so split by game state rather than
+hoping that URL does both jobs.
 
 The ping column is **per room**, marked `≈`. A lobby publishes its host's location as keys 22/23
 (longitude and latitude in hundredths of a degree — `-12230/3754` is San Francisco, `11415/2224`
@@ -280,10 +281,11 @@ Steam 的七个地区（AS / NA / EU / OC / SA / ME / AF）共用一个可搜索
 有真实计数时（星球扫描）填充会平滑过渡到新宽度；没有计数时，一小段黄条从左边淡入、穿过进度条、到右边淡出，
 不会撞到边距再反弹。界面不再显示百分比；只有星球扫描有真实计数，其余阶段用流动光带表示，不编造百分比。
 
-**加入**在右下角（也可双击行、回车）：只做一件事——打开 `steam://joinlobby/553850/<大厅>/<房主>`。
-游戏没运行时，Steam 自己会用 `+connect_lobby <大厅>` 启动游戏，游戏启动过程中直接进房；这正是 Valve 文档里
-的邀请流程（`+connect_lobby` 也是社区用来跳过《绝地潜兵2》过场动画的启动参数）。**先启动游戏再发 join 是行不通的**：
-客户端会以为游戏已在运行，改走“运行中游戏回调”，而那个进程的 Steamworks 还没起来，请求就丢了。
+**加入**在右下角（也可双击行、回车），按游戏状态分两条路：游戏已运行时打开
+`steam://joinlobby/553850/<大厅>/<房主>`，Steam 把它作为 `GameLobbyJoinRequested_t` 交给运行中的游戏；
+游戏没运行时打开 `steam://rungameid/553850//+connect_lobby%20<大厅>`，Steam 用 `+connect_lobby <大厅>`
+启动游戏，游戏启动过程中直接进房，这是 Valve 文档里的邀请路径。实测当前 Steam 客户端不会再从
+`joinlobby` URL 启动关闭的游戏，所以这里显式分流，而不是指望一个 URL 兼做两件事。
 
 延迟列现在是**每个房间一个值**，带 `≈` 标记。大厅把房主位置写在键 22/23 里（经度、纬度 ×100，
 `-12230/3754` 是旧金山，`11415/2224` 是深圳），所以同一区域、不同城市的房间能区分开。

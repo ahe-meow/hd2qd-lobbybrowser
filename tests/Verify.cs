@@ -506,6 +506,30 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>A closed game must be started with +connect_lobby; Steam's joinlobby URL only
+        /// reaches a game that is already running and listening for the callback.</summary>
+        static void CheckJoinLaunch(Assembly asm)
+        {
+            try
+            {
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var type = asm.GetType("Hd2Qd.LobbyBrowser.JoinLink", false);
+                var launch = type?.GetMethod("LaunchUrl", flags);
+                if (launch == null) { Check("join launch URL follows game state", false, "LaunchUrl missing"); return; }
+                var url = (string)launch.Invoke(null, new object[] { 109775241936126970UL });
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var branches = page.Contains("running ? JoinLink.Url(room.Lobby, room.HostId, _self) : JoinLink.LaunchUrl(room.Lobby)");
+                Check("join launch URL follows game state",
+                    url == "steam://rungameid/553850//+connect_lobby%20109775241936126970" && branches,
+                    "url=" + url + " branches=" + branches);
+            }
+            catch (Exception e)
+            {
+                Check("join launch URL follows game state", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>The front filter is a pure set check: empty or all three means no filter, and
         /// a room with no front survives only when no subset is selected.</summary>
         static void CheckFrontFilterBehavior(Assembly asm)
@@ -860,6 +884,7 @@ namespace Hd2Qd.Verify
             CheckLanguage(asm);
             CheckScanSettings(asm);
             CheckScanChooseCount(asm);
+            CheckJoinLaunch(asm);
             CheckFrontFilterBehavior(asm);
             CheckTabAndUpstream(asm, path);
 
