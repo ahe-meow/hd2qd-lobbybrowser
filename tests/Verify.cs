@@ -409,6 +409,103 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>The per-front scan count: persisted, clamped to 3-10, and turned into a
+        /// rough time estimate that the slider shows while it moves.</summary>
+        static void CheckScanSettings(Assembly asm)
+        {
+            try
+            {
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var type = asm.GetType("Hd2Qd.LobbyBrowser.ScanSettings", false);
+                if (type == null) { Check("scan settings and scan range", false, "ScanSettings missing"); return; }
+                var pathOf = type.GetMethod("PathOf", flags);
+                var load = type.GetMethod("Load", flags);
+                var save = type.GetMethod("Save", flags);
+                var estimate = type.GetMethod("EstimateSeconds", flags);
+                var home = Path.Combine(Home(), "scan-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(home);
+                var path = (string)pathOf.Invoke(null, new object[] { home });
+                var none = (int)load.Invoke(null, new object[] { home });
+                save.Invoke(null, new object[] { home, 8 });
+                var saved = (int)load.Invoke(null, new object[] { home });
+                File.WriteAllText(path, "{\"scanPerFront\":999}");
+                var high = (int)load.Invoke(null, new object[] { home });
+                File.WriteAllText(path, "{\"scanPerFront\":2}");
+                var low = (int)load.Invoke(null, new object[] { home });
+                File.WriteAllText(path, "{");
+                var broken = (int)load.Invoke(null, new object[] { home });
+                var e5 = (int)estimate.Invoke(null, new object[] { 5 });
+                var e3 = (int)estimate.Invoke(null, new object[] { 3 });
+                var e10 = (int)estimate.Invoke(null, new object[] { 10 });
+                var live = asm.GetType("Hd2Qd.LobbyBrowser.Live", false);
+                var choose = live?.GetMethod("Choose", flags);
+                var chooseOk = choose != null && choose.GetParameters().Length == 3;
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var scanner = File.ReadAllText(Path.Combine(root, "Scanner.cs"));
+                var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var ok = none == 5 && saved == 8 && high == 10 && low == 3 && broken == 5 &&
+                    e5 == 23 && e3 == 16 && e10 == 41 && chooseOk &&
+                    scanner.Contains("const int MaxQueries = 30;") &&
+                    page.Contains("filters.Planets.AddRange(_planets)") && page.Contains("Live.Pick(") &&
+                    page.Contains("SetFoundText(");
+                Check("scan settings and scan range", ok,
+                    "none=" + none + " saved=" + saved + " high=" + high + " low=" + low + " broken=" + broken +
+                    " estimate=" + e3 + "/" + e5 + "/" + e10 + " choose=" + chooseOk);
+            }
+            catch (Exception e)
+            {
+                Check("scan settings and scan range", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>The slider's upper half must reach the scanner: ten per front is thirty
+        /// planets, not the old twenty-planet cap.</summary>
+        static void CheckScanChooseCount(Assembly asm)
+        {
+            try
+            {
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var live = asm.GetType("Hd2Qd.LobbyBrowser.Live", false);
+                var counts = live?.GetField("_counts", flags);
+                var fronts = live?.GetField("_fronts", flags);
+                var choose = live?.GetMethod("Choose", flags);
+                if (counts == null || fronts == null || choose == null)
+                {
+                    Check("scan choose honors per-front count", false, "Live.Choose missing"); return;
+                }
+                var savedCounts = counts.GetValue(null);
+                var savedFronts = fronts.GetValue(null);
+                try
+                {
+                    var seededCounts = new Dictionary<int, int>();
+                    var seededFronts = new Dictionary<int, string>();
+                    var key = 1;
+                    foreach (var front in new[] { "Terminids", "Automatons", "Illuminate" })
+                        for (var i = 0; i < 12; i++)
+                        {
+                            seededCounts[key] = 100 - i;
+                            seededFronts[key] = front;
+                            key++;
+                        }
+                    counts.SetValue(null, seededCounts);
+                    fronts.SetValue(null, seededFronts);
+                    var picked = (System.Collections.IEnumerable)choose.Invoke(null,
+                        new object[] { new List<string> { "Terminids", "Automatons", "Illuminate" }, 0, 10 });
+                    var count = picked.Cast<int>().Count();
+                    Check("scan choose honors per-front count", count == 30, "picked=" + count);
+                }
+                finally
+                {
+                    counts.SetValue(null, savedCounts);
+                    fronts.SetValue(null, savedFronts);
+                }
+            }
+            catch (Exception e)
+            {
+                Check("scan choose honors per-front count", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>The front filter is a pure set check: empty or all three means no filter, and
         /// a room with no front survives only when no subset is selected.</summary>
         static void CheckFrontFilterBehavior(Assembly asm)
@@ -579,9 +676,11 @@ namespace Hd2Qd.Verify
                     pageText.Contains("void PickFronts()") && pageText.Contains("front_count") &&
                     pageText.Contains("MatchesFront(_fronts, r)") &&
                     pageText.Contains("internal static bool AllFronts(HashSet<string> fronts)") &&
-                    !pageText.Contains("filters.Fronts.Add") && !pageText.Contains("Live.Pick("));
+                    !pageText.Contains("filters.Fronts.Add") &&
+                    pageText.Contains("Live.Pick(new List<string> { \"Terminids\", \"Automatons\", \"Illuminate\" }"));
                 var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
                 var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
+                var uiText = File.ReadAllText(Path.Combine(root, "Ui.xaml"));
                 Check("front menu is translated",
                     new[] { "filter_front_all", "filter_front_n", "front_pick", "front_count" }
                         .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")));
@@ -592,7 +691,17 @@ namespace Hd2Qd.Verify
                 Check("default filter labels are short",
                     labels.All(k => Label("zh-CN", k).Length <= 3 && Label("en", k).Length <= 10) &&
                     pageText.Contains("Padding = new Thickness(8, 0, 8, 0)"));
-                var uiText = File.ReadAllText(Path.Combine(root, "Ui.xaml"));
+                Check("scan range slider menu",
+                    pageText.Contains("readonly Button _scanRangeButton") &&
+                    pageText.Contains("void PickScanRange()") &&
+                    pageText.Contains("new Slider") && pageText.Contains("Minimum = 3") &&
+                    pageText.Contains("Maximum = 10") && pageText.Contains("IsSnapToTickEnabled = true") &&
+                    pageText.Contains("ValueChanged +=") && pageText.Contains("ScanSettings.Save") &&
+                    pageText.Contains("ScanSettings.EstimateSeconds") &&
+                    System.Text.RegularExpressions.Regex.IsMatch(pageText, @"BuildHeader\(\);\s*UpdateFilterLabels\(\);\s*_showHint = true;") &&
+                    uiText.Contains("x:Key=\"Range\" TargetType=\"Slider\"") &&
+                    new[] { "scan_range", "scan_per_front", "scan_estimate", "scan_tip" }
+                        .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")));
                 Check("switches are toggle buttons",
                     pageText.Contains("new ToggleButton") && pageText.Contains("Theme.S(\"ToggleChip\")") &&
                     uiText.Contains("x:Key=\"ToggleChip\" TargetType=\"ToggleButton\"") &&
@@ -657,7 +766,7 @@ namespace Hd2Qd.Verify
                     counts.SetValue(null, new Dictionary<int, int> { [2] = 11 });
                     fronts.SetValue(null, new Dictionary<int, string>());
                     var picked = (System.Collections.IEnumerable)choose.Invoke(null,
-                        new object[] { new List<string> { "Terminids" }, 0 });
+                        new object[] { new List<string> { "Terminids" }, 0, 4 });
                     Check("planet pick falls back to the static front table", picked.Cast<int>().Contains(2));
                 }
                 finally
@@ -749,6 +858,8 @@ namespace Hd2Qd.Verify
             CheckProgress(asm);
             CheckAge(asm);
             CheckLanguage(asm);
+            CheckScanSettings(asm);
+            CheckScanChooseCount(asm);
             CheckFrontFilterBehavior(asm);
             CheckTabAndUpstream(asm, path);
 

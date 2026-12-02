@@ -42,6 +42,7 @@
     <Compile Include="Picker.cs" />
     <Compile Include="Ping.cs" />
     <Compile Include="Presets.cs" />
+    <Compile Include="ScanSettings.cs" />
     <Compile Include="PresetView.cs" />
     <Compile Include="Plugin.cs" />
     <Compile Include="Tables.cs" />

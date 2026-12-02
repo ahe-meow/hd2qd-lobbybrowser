@@ -76,7 +76,7 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>The planets of these fronts with the most players, and a word for the status
         /// bar when the table could not be had (null when it could): the pick falls back to the
         /// last table read, or to nothing — one worldwide request — if there is none.</summary>
-        internal static List<int> Pick(List<string> fronts, int difficulty, string home, string lang, out string note)
+        internal static List<int> Pick(List<string> fronts, int difficulty, string home, string lang, int perFront, out string note)
         {
             lock (Gate)
             {
@@ -94,7 +94,7 @@ namespace Hd2Qd.LobbyBrowser
                 {
                     Fetch(home, lang, out note);
                 }
-                return Choose(fronts, difficulty);
+                return Choose(fronts, difficulty, perFront);
             }
         }
 
@@ -167,13 +167,13 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
-        static List<int> Choose(List<string> fronts, int difficulty)
+        static List<int> Choose(List<string> fronts, int difficulty, int perFront)
         {
             var picks = new List<int>();
             var lines = fronts != null && fronts.Count > 0
                 ? fronts
                 : new List<string> { "Terminids", "Automatons", "Illuminate" };
-            var per = difficulty > 0 ? 5 : 4;
+            var per = perFront;
             foreach (var front in lines)
             {
                 var candidates = _counts
@@ -183,7 +183,7 @@ namespace Hd2Qd.LobbyBrowser
                     .Take(per);
                 picks.AddRange(candidates);
             }
-            return picks.Take(20).ToList();
+            return picks.Take(30).ToList();
         }
 
         /// <summary>The live table wins; the game's own static faction table fills in a planet

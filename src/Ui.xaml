@@ -146,6 +146,47 @@
     </Setter>
   </Style>
 
+  <!-- the scan-range control: a dark rail with the manager's yellow thumb -->
+  <Style x:Key="Range" TargetType="Slider">
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Slider">
+          <Grid Background="Transparent">
+            <Border Height="4" Background="{StaticResource Grid}" VerticalAlignment="Center"/>
+            <Track x:Name="PART_Track" IsDirectionReversed="False">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Command="Slider.DecreaseLarge">
+                  <RepeatButton.Template>
+                    <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.DecreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border Width="14" Height="18" Background="{StaticResource Yellow}"
+                              BorderBrush="{StaticResource Yellow}" BorderThickness="1"/>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Command="Slider.IncreaseLarge">
+                  <RepeatButton.Template>
+                    <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.IncreaseRepeatButton>
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- a tick in a list: a square of the grid's colour, yellow with a dark mark when taken -->
   <Style x:Key="Tick" TargetType="CheckBox">
     <Setter Property="FontFamily" Value="{StaticResource Ui}"/>

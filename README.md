@@ -49,13 +49,16 @@ it, both warm yellow when anyone is there — and sorts sectors and planets by t
 A background timer keeps those counts fresh, so the menu is right even before a scan.
 
 The filter row is one line of two groups with a hairline between them: the menus (Planet, Front,
-Difficulty, Mission, Map, Variant, Region, Presets) and the four toggle buttons (Public, Session,
-Not full, SOS) — each a short word with the whole sentence in its tip — with a yellow **Refresh**
-docked at the far right. The **Front** menu lists the three races with the room count of the current
-results; ticking one narrows the visible rows at once and never starts a scan. A **planet** picked
-in the picker (search; **Select all** / **Invert** for the rows the search shows) makes the scan ask
-Steam for exactly those planets; with none picked, one worldwide answer. **Mission**, **Map**,
-**Variant** and **Region** filters narrow the results already in hand, so they cost no scan.
+Scan, Difficulty, Mission, Map, Variant, Region, Presets) and the four toggle buttons (Public,
+Session, Not full, SOS) — each a short word with the whole sentence in its tip — with a yellow
+**Refresh** docked at the far right. The **Front** menu lists the three races with the room count
+of the current results; ticking one narrows the visible rows at once and never starts a scan. A
+**planet** picked in the picker (search; **Select all** / **Invert** for the rows the search shows)
+makes the scan ask Steam for exactly those planets. With none picked, the **Scan** slider chooses
+how many busiest planets of each front to ask for (3–10, default 5) and shows a rough scan time as
+it moves; only when the planet table is unavailable does the scan fall back to one worldwide
+answer. **Mission**, **Map**, **Variant** and **Region** filters narrow the results already in hand,
+so they cost no scan.
 **Presets** keep a set of all of that under a name (planets, fronts, difficulty, the switches,
 the missions, the regions, the sort) and put it back with one click; they live in
 `presets.json` in the plugin's folder in the manager's settings. Each name has its own line with
@@ -199,7 +202,8 @@ Steam's own banner.
   memory, not its files.
 - **Writes:** all in `%USERPROFILE%\.hd2-mod-cli\lobbybrowser\`: `HD2QD.LobbyBrowser.Helper.<version>.exe`,
   written from the DLL's own resource and replaced when the plugin updates; `presets.json`, the
-  presets the player saved; `planets.json`, the last planet table and any rate-limit cooldown;
+  presets the player saved; `scan.json`, the planets-per-front slider value; `planets.json`, the
+  last planet table and any rate-limit cooldown;
   `platforms.json`, the host platforms PlayFab named, with when it named them; `location.json`,
   this PC's approximate latitude/longitude for the room estimates, looked up at most weekly. No log.
 - **Contacts:** the Steam client on this PC (local); `https://api.helldivers2.dev/api/v1/planets`
@@ -253,11 +257,12 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 建立时间取自大厅自己公布的创建时间戳，窗口开着时会跟着实际时间走：不足 1 分钟显示 `<1分钟`，
 1–15 分钟显示如 `12分钟前`，超过 15 分钟显示 `>15分钟`，Steam 没给出可用时间则显示 `未知`。
 
-筛选行是一整行两组，组间一条细线：能展开的（星球、战线、难度、任务、地图、变种、地区、预设）和四个
+筛选行是一整行两组，组间一条细线：能展开的（星球、战线、扫描、难度、任务、地图、变种、地区、预设）和四个
 toggle 按钮（公开房 / 有会话 / 未满员 / SOS，完整含义在悬停提示里），最右侧是黄色的**刷新**。
 **战线**菜单列出三个种族及当前结果里的房间数，勾选后立即缩小列表，不触发扫描。**星球**选择器
-（可搜索，**全选 / 反选**只作用于搜索后可见的行）让扫描只向 Steam 要这些星球；不挑星球时只查一次
-全球列表。**任务**、**地图**、**变种**和**地区**筛选只作用于已有结果、不重新扫描。地区沿用上游实现：
+（可搜索，**全选 / 反选**只作用于搜索后可见的行）让扫描只向 Steam 要这些星球；不挑星球时，
+**扫描**滑块决定每战线扫几个最热闹的星球（3–10，默认 5），拖动时就显示大致耗时；只有读不到
+星球表时才回落到一次全球列表。**任务**、**地图**、**变种**和**地区**筛选只作用于已有结果、不重新扫描。地区沿用上游实现：
 Steam 的七个地区（AS / NA / EU / OC / SA / ME / AF）共用一个可搜索、可全选 / 反选的菜单，项旁是当前
 结果里的房间数；过滤发生在房间数据读出之后，不会写进 Steam 查询。
 变种表的中文取自游戏本体官方简中本地化（从游戏数据文件提取，非转译），并补上上游数据尚未收录的
@@ -371,7 +376,8 @@ Steam 自己那串 breakpad 文本。
   `bin` 目录里的 `steam_api64.dll`（也可用环境变量 `HD2_STEAM_API` 指定）。随后通过该 DLL 读取
   Steam 的公开大厅列表与大厅数据。不读游戏进程、不读内存、不改游戏文件。
 - **写**：都在管理器设置目录 `%USERPROFILE%\.hd2-mod-cli\lobbybrowser` 下：`HD2QD.LobbyBrowser.Helper.<版本>.exe`
-  （来自 DLL 内嵌资源，升级时替换）、`presets.json`（玩家保存的预设）、`planets.json`（上次的星球表与限流冷却）、
+  （来自 DLL 内嵌资源，升级时替换）、`presets.json`（玩家保存的预设）、`scan.json`（每战线扫描星球数）、
+  `planets.json`（上次的星球表与限流冷却）、
   `platforms.json`（PlayFab 给出的房主平台及时间）、`location.json`（本机大致经纬度，用于房间延迟估算，
   每周最多查一次）。不写日志。
 - **联网**：本机 Steam 客户端（本地）；`https://api.helldivers2.dev/api/v1/planets`（星球表，最多每五分钟一次，

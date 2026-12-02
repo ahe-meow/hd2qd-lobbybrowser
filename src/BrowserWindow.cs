@@ -150,6 +150,7 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _refresh;
         readonly Button _planetButton;
         readonly Button _frontButton;
+        readonly Button _scanRangeButton;
         readonly Button _difficulty;
         readonly Button _missionButton;
         readonly Button _mapButton;
@@ -172,6 +173,7 @@ namespace Hd2Qd.LobbyBrowser
         Dictionary<int, List<string>> _effects = new Dictionary<int, List<string>>();  // V27: planet -> variants
         Dictionary<string, int> _steamPings = new Dictionary<string, int>();
         int _difficultyValue;
+        int _scanPerFront;
         string _self = "0";
         Sort _sort = Sort.Members;
         bool _sortDesc = true;
@@ -214,6 +216,7 @@ namespace Hd2Qd.LobbyBrowser
             _ageTimer.Tick += (s, e) => { foreach (var room in _rooms) room.RefreshAge(); };
             _ageTimer.Start();
             _home = host != null && host.TryGetValue("home", out var home) ? home as string : null;
+            _scanPerFront = ScanSettings.Load(_home);
             _foot = host != null && host.TryGetValue("foot", out var foot) ? foot as Action<string, string> : null;
             _askText = host != null && host.TryGetValue("ask_text", out var ask) ? ask as Func<string, string, string, string> : null;
 
@@ -225,6 +228,9 @@ namespace Hd2Qd.LobbyBrowser
             _planetButton.Click += (s, e) => PickPlanets();
             _frontButton = Farm(Words.Get(lang, "filter_front_all"), "Ghost");
             _frontButton.Click += (s, e) => PickFronts();
+            _scanRangeButton = Farm(Words.Get(lang, "scan_range"), "Ghost");
+            _scanRangeButton.ToolTip = Words.Get(lang, "scan_tip");
+            _scanRangeButton.Click += (s, e) => PickScanRange();
             _difficulty = Farm(Words.Get(lang, "diff_any"), "Ghost");
             _difficulty.Click += (s, e) => PickDifficulty();
             _missionButton = Farm(Words.Get(lang, "filter_mission_all"), "Ghost");
@@ -252,6 +258,7 @@ namespace Hd2Qd.LobbyBrowser
             var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             bar.Children.Add(_planetButton);
             bar.Children.Add(_frontButton);
+            bar.Children.Add(_scanRangeButton);
             bar.Children.Add(_difficulty);
             bar.Children.Add(_missionButton);
             bar.Children.Add(_mapButton);
@@ -327,6 +334,7 @@ namespace Hd2Qd.LobbyBrowser
             Root = root;
 
             BuildHeader();
+            UpdateFilterLabels();
             _showHint = true;
             ShowRows();
             SetStatus(Words.Get(lang, "ready"));
@@ -529,6 +537,53 @@ namespace Hd2Qd.LobbyBrowser
                     ShowRows();
                 });
             WatchPopup(_openPopup);
+        }
+
+        /// <summary>The planets-per-front slider. It only applies when no planet was picked by
+        /// hand; the estimate moves with the thumb so the cost is visible before Refresh.</summary>
+        void PickScanRange()
+        {
+            CloseFloats();
+            var popup = new Popup
+            {
+                PlacementTarget = _scanRangeButton, Placement = PlacementMode.Bottom, VerticalOffset = 6,
+                StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+            };
+            var value = new TextBlock
+            {
+                FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Theme.B("Ink"),
+                Margin = new Thickness(0, 8, 0, 2),
+            };
+            var estimate = new TextBlock
+            {
+                FontSize = 12, Foreground = Theme.B("Muted"), Margin = new Thickness(0, 0, 0, 4),
+            };
+            var slider = new Slider
+            {
+                Style = Theme.S("Range"), Width = 260,
+                Minimum = 3, Maximum = 10, IsSnapToTickEnabled = true, TickFrequency = 1,
+            };
+            slider.ValueChanged += (s, e) =>
+            {
+                _scanPerFront = (int)slider.Value;
+                value.Text = Words.F(_lang, "scan_per_front", _scanPerFront);
+                estimate.Text = Words.F(_lang, "scan_estimate", ScanSettings.EstimateSeconds(_scanPerFront));
+                _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + Words.F(_lang, "scan_per_front", _scanPerFront);
+                ScanSettings.Save(_home, _scanPerFront);
+            };
+            slider.Value = _scanPerFront;
+            var body = new StackPanel
+            {
+                Children =
+                {
+                    Theme.Words(Words.Get(_lang, "scan_range"), 13, Theme.B("Muted"), true),
+                    slider, value, estimate,
+                },
+            };
+            popup.Child = Theme.Card(body, 14);
+            popup.IsOpen = true;
+            _openPopup = popup;
+            WatchPopup(popup);
         }
 
         /// <summary>V28: the difficulties are ticks, not one menu choice. An empty set is "any";
@@ -910,6 +965,7 @@ namespace Hd2Qd.LobbyBrowser
             _frontButton.Content = AllFronts(_fronts)
                 ? Words.Get(_lang, "filter_front_all")
                 : Words.F(_lang, "filter_front_n", _fronts.Count);
+            _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + Words.F(_lang, "scan_per_front", _scanPerFront);
             _missionButton.Content = _missions.Count == 0
                 ? Words.Get(_lang, "filter_mission_all")
                 : Words.F(_lang, "filter_mission_n", _missions.Count);
@@ -1191,15 +1247,22 @@ namespace Hd2Qd.LobbyBrowser
             _showHint = false;
             _empty.Visibility = Visibility.Collapsed;
             var filters = Read();
+            var difficulty = _difficulties.Count > 0 ? 1 : _difficultyValue;
             var variants = _varSel.ToList();
             var dispatcher = _shell.Host != null ? _shell.Host.Dispatcher : Dispatcher.CurrentDispatcher;
             Task.Run(() =>
             {
                 string note = null;
-                // No planet named: one worldwide answer. A variant lives on planets, not in
-                // lobby data, so its planets are still named even for that answer.
+                if (_planets.Count == 0)
+                {
+                    var targets = Live.Pick(new List<string> { "Terminids", "Automatons", "Illuminate" },
+                        difficulty, _home, lang, _scanPerFront, out note);
+                    filters.Planets.AddRange(targets);
+                }
+                // A variant lives on planets, not in lobby data, so its planets are named even
+                // when they are not among the busiest ones picked above.
                 filters.Planets.AddRange(War.PlanetsFor(War.Effects(_home), variants));
-                var planets = filters.Planets.Distinct().Take(20).ToList();
+                var planets = filters.Planets.Distinct().Take(30).ToList();
                 dispatcher.BeginInvoke((Action)(() => SetProgress("steam", 0, 0, planets, lang)));
                 var result = Helper.Scan(_home, filters, lang,
                     stage => dispatcher.BeginInvoke((Action)(() => SetProgress(stage, 0, 0, planets, lang))),

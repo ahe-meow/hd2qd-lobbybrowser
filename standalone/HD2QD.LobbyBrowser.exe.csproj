@@ -38,6 +38,7 @@
     <Compile Include="..\src\Picker.cs" Link="Picker.cs" />
     <Compile Include="..\src\Ping.cs" Link="Ping.cs" />
     <Compile Include="..\src\Presets.cs" Link="Presets.cs" />
+    <Compile Include="..\src\ScanSettings.cs" Link="ScanSettings.cs" />
     <Compile Include="..\src\PresetView.cs" Link="PresetView.cs" />
     <Compile Include="..\src\Plugin.cs" Link="Plugin.cs" />
     <Compile Include="..\src\Tables.cs" Link="Tables.cs" />
