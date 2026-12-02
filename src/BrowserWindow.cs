@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -98,6 +99,8 @@ namespace Hd2Qd.LobbyBrowser
 
     internal sealed class LobbyPage
     {
+        const string Upstream = "https://github.com/QLongYan/HD2LobbyBrowser";
+
         enum Sort { Planet, Front, Diff, Members, Mission, Privacy, Platform, Region, Ping, Host, Age }
 
         // the table's columns, in the same stars in the header and in every row
@@ -158,6 +161,7 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _regionButton;
         readonly Button _presetButton;
         readonly Button _join;
+        readonly Button _aboutButton;
         Popup _openPopup;
         ContextMenu _openMenu;
         readonly Func<string, string, string, string> _askText;
@@ -254,6 +258,10 @@ namespace Hd2Qd.LobbyBrowser
             };
             _join.Click += (s, e) => Join();
 
+            _aboutButton = Farm(Words.Get(lang, "about"), "Ghost");
+            _aboutButton.ToolTip = Words.Get(lang, "about_open");
+            _aboutButton.Click += (s, e) => PickAbout();
+
             // two groups on one line — the menus and the switches — with a hairline between them
             var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             bar.Children.Add(_planetButton);
@@ -304,6 +312,8 @@ namespace Hd2Qd.LobbyBrowser
             var line = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(_join, Dock.Right);
             line.Children.Add(_join);
+            DockPanel.SetDock(_aboutButton, Dock.Right);
+            line.Children.Add(_aboutButton);
             line.Children.Add(info);
 
             // Only one row here. The progress hairline lives in its own row on the root below.
@@ -581,6 +591,54 @@ namespace Hd2Qd.LobbyBrowser
                 },
             };
             popup.Child = Theme.Card(body, 14);
+            popup.IsOpen = true;
+            _openPopup = popup;
+            WatchPopup(popup);
+        }
+
+        /// <summary>The upstream credit, one click away without taking room from the filter row.</summary>
+        void PickAbout()
+        {
+            CloseFloats();
+            var popup = new Popup
+            {
+                PlacementTarget = _aboutButton, Placement = PlacementMode.Top, VerticalOffset = 6,
+                StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+            };
+            var link = new Hyperlink(new Run(Words.Get(_lang, "about_source")))
+            {
+                NavigateUri = new Uri(Upstream),
+                ToolTip = Words.Get(_lang, "about_open"),
+            };
+            link.Click += (s, e) =>
+            {
+                try { Process.Start(new ProcessStartInfo { FileName = Upstream, UseShellExecute = true }); }
+                catch { }
+            };
+            var source = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 6) };
+            source.Inlines.Add(link);
+            var body = new StackPanel
+            {
+                Children =
+                {
+                    Theme.Words(Words.Get(_lang, "about_title"), 14, Theme.B("Ink"), true),
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "about_credit"), FontSize = 12,
+                        Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 8, 0, 0),
+                    },
+                    source,
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "about_detail"), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                    },
+                },
+            };
+            var card = Theme.Card(body, 14);
+            card.Width = 360;
+            popup.Child = card;
             popup.IsOpen = true;
             _openPopup = popup;
             WatchPopup(popup);

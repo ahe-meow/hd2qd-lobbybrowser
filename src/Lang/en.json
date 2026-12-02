@@ -1,6 +1,12 @@
 {
   "title": "Lobby Browser",
   "summary": "Lists the public Helldivers 2 lobbies with their planet, front, difficulty, mission, region and players, and joins the one you pick.",
+  "about": "About",
+  "about_title": "About this plugin",
+  "about_credit": "Adapted from HD2LobbyBrowser by QLongYan (MIT).",
+  "about_source": "github.com/QLongYan/HD2LobbyBrowser",
+  "about_detail": "Lobby scan, lobby keys and name tables come from the upstream project; this build ports them to HD2QD.",
+  "about_open": "Open upstream repository",
   "refresh": "Refresh",
   "refresh_tip": "Each scan opens one short Steam session (the lobby list comes from Steamworks), so Steam shows the game as running for its few seconds, then stops.",
   "join": "Join",

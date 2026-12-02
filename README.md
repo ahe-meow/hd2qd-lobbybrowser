@@ -6,9 +6,9 @@ later), so you pick the one you join instead of the game's random matchmaking. O
 the single-file program still open it in a window of its own. It opens idle: click **Refresh** to
 scan; if the Steam client is not running, refresh asks you to start it first.
 
-Adapted from [HD2LobbyBrowser](https://github.com/ahe-meow/HD2LobbyBrowser) (MIT) — the lobby scan,
-the lobby keys and the name tables are that program's, ported to a manager plugin. Features are
-kept in step with upstream; this build carries V26–V30.
+Adapted from [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) by QLongYan (MIT) —
+the lobby scan, the lobby keys and the name tables are that program's, ported to a manager plugin.
+Features are kept in step with upstream; this build carries V26–V30.
 
 ## What it shows
 
@@ -244,7 +244,7 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 [HD2 Mod Quick Deploy](https://github.com/pat-pat-patrick/hd2-mod-cli) 的插件：在管理器里列出
 《绝地潜兵2》的公开大厅，自己挑房间进，不用随机匹配。
 
-改编自 [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser)（MIT）——大厅扫描、大厅键位
+改编自 QLongYan 的 [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser)（MIT）——大厅扫描、大厅键位
 和名称表都来自该项目，移植为管理器插件。
 
 ## 能做什么

@@ -531,6 +531,29 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>The credit must name the original author and keep the MIT copyright notice.</summary>
+        static void CheckUpstreamCredit(Assembly asm)
+        {
+            try
+            {
+                var repo = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var readme = File.ReadAllText(Path.Combine(repo, "README.md"));
+                var license = File.ReadAllText(Path.Combine(repo, "LICENSE"));
+                var split = readme.IndexOf("# HD2QD 大厅搜索器", StringComparison.Ordinal);
+                var en = split > 0 ? readme.Substring(0, split) : readme;
+                var zh = split > 0 ? readme.Substring(split) : "";
+                var ok = en.Contains("Adapted from [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) by QLongYan (MIT)") &&
+                    !en.Contains("https://github.com/ahe-meow/HD2LobbyBrowser") &&
+                    zh.Contains("QLongYan/HD2LobbyBrowser") && zh.Contains("QLongYan") && zh.Contains("MIT") &&
+                    license.Contains("Copyright (c) 2026 QLongYan");
+                Check("upstream credit names original author", ok, "en=" + en.Contains("QLongYan") + " zh=" + zh.Contains("QLongYan"));
+            }
+            catch (Exception e)
+            {
+                Check("upstream credit names original author", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>The front filter is a pure set check: empty or all three means no filter, and
         /// a room with no front survives only when no subset is selected.</summary>
         static void CheckFrontFilterBehavior(Assembly asm)
@@ -736,6 +759,18 @@ namespace Hd2Qd.Verify
                     pageText.Contains("Farm(Words.Get(lang, \"refresh\"), \"Primary\")") &&
                     pageText.Contains("DockPanel.SetDock(_refresh, Dock.Right)") &&
                     !pageText.Contains("bar.Children.Add(_refresh)"));
+                var aboutDock = pageText.IndexOf("DockPanel.SetDock(_aboutButton, Dock.Right)", StringComparison.Ordinal);
+                var infoLine = pageText.IndexOf("line.Children.Add(info)", StringComparison.Ordinal);
+                Check("about card credits upstream",
+                    pageText.Contains("readonly Button _aboutButton") && pageText.Contains("void PickAbout()") &&
+                    pageText.Contains("Placement = PlacementMode.Top") &&
+                    pageText.Contains("const string Upstream = \"https://github.com/QLongYan/HD2LobbyBrowser\";") &&
+                    pageText.Contains("FileName = Upstream, UseShellExecute = true") &&
+                    pageText.Contains("DockPanel.SetDock(_join, Dock.Right)") &&
+                    aboutDock > 0 && infoLine > aboutDock &&
+                    new[] { "about", "about_title", "about_credit", "about_source", "about_detail", "about_open" }
+                        .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")),
+                    "dock=" + aboutDock + " info=" + infoLine);
                 Check("worldwide scan reports a worldwide scan",
                     pageText.Contains("SetProgress(\"steam\", 0, 0, null, lang)") &&
                     pageText.Contains("found_world_ok") &&
@@ -886,6 +921,7 @@ namespace Hd2Qd.Verify
             CheckScanSettings(asm);
             CheckScanChooseCount(asm);
             CheckJoinLaunch(asm);
+            CheckUpstreamCredit(asm);
             CheckFrontFilterBehavior(asm);
             CheckTabAndUpstream(asm, path);
 
