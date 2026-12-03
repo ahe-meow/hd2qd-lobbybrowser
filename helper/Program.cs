@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -12,8 +13,9 @@ namespace Hd2Qd.LobbyBrowser
     /// whatever deploy it is in the middle of) never initialises Steamworks, so closing the game
     /// can no longer close the manager.
     ///
-    /// Reads the request as Json on stdin, writes Json lines on stdout: a progress line per
-    /// planet, then the answer. See src/Helper.cs for the other half.</summary>
+    /// Reads the request as Json on stdin, writes Json lines on stdout: a room batch per
+    /// planet as the scan goes, then a final metadata line with the per-lobby platform/host
+    /// map. See src/Helper.cs for the other half.</summary>
     internal static class Program
     {
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -35,7 +37,13 @@ namespace Hd2Qd.LobbyBrowser
                 Say(new Dictionary<string, object> { ["ready"] = 1 });
                 var result = Scanner.Scan(filters, lang,
                     stage => Say(new Dictionary<string, object> { ["stage"] = stage }),
-                    (done, total) => Console.Out.WriteLine("{\"progress\":[" + done + "," + total + "]}"));
+                    (done, total) => Console.Out.WriteLine("{\"progress\":[" + done + "," + total + "]}"),
+                    (batch, planet, selfLobby) => Say(new Dictionary<string, object>
+                    {
+                        ["rooms"] = batch.ConvertAll(room => (object)room.ToJson()),
+                        ["planet"] = planet,
+                        ["selfLobby"] = selfLobby,
+                    }));
 
                 // both the PlayFab ticket and Steam's own relay measurements need the session:
                 // take them now, then close Steam so the seconds it counts as game time stay short
@@ -49,13 +57,24 @@ namespace Hd2Qd.LobbyBrowser
                 Say(new Dictionary<string, object> { ["stage"] = "platforms" });
                 Platforms.Enrich(result.Rooms, ticket, home);
 
+                // the rooms have already gone out per planet; the last line carries the metadata
+                // and the per-lobby platform/host map instead of repeating every room
+                var platforms = new Dictionary<string, Dictionary<string, string>>();
+                foreach (var room in result.Rooms)
+                    platforms[room.Lobby.ToString(CultureInfo.InvariantCulture)] = new Dictionary<string, string>
+                    {
+                        ["platform"] = room.Platform ?? "",
+                        ["host"] = room.Host ?? "",
+                    };
+
                 Say(new Dictionary<string, object>
                 {
+                    ["final"] = 1,
                     ["planets"] = result.Planets,
                     ["self"] = result.Self,
                     ["selfLobby"] = selfLobby,
-                    ["rooms"] = result.Rooms.ConvertAll(room => (object)room.ToJson()),
                     ["steamPings"] = pings ?? new Dictionary<string, int>(),
+                    ["platforms"] = platforms,
                     ["error"] = result.Error,
                 });
                 return result.Error == null ? 0 : 1;
@@ -64,8 +83,8 @@ namespace Hd2Qd.LobbyBrowser
             {
                 Say(new Dictionary<string, object>
                 {
+                    ["final"] = 1,
                     ["planets"] = 0,
-                    ["rooms"] = new List<object>(),
                     ["error"] = e.GetBaseException().Message,
                 });
                 return 1;

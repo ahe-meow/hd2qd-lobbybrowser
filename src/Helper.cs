@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -27,7 +28,7 @@ namespace Hd2Qd.LobbyBrowser
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         internal static ScanResult Scan(string home, Filters filters, string lang,
-            Action<string> stage, Action<int, int> progress)
+            Action<string> stage, Action<int, int> progress, Action<List<Room>, int, string> rooms)
         {
             var result = new ScanResult();
             string exe;
@@ -85,7 +86,7 @@ namespace Hd2Qd.LobbyBrowser
                 watchdog.Start();
 
                 string line;
-                var answered = false;         // the helper said something final: rooms or an error
+                var answered = false;         // the helper said final (or failed): stop waiting
                 var progressed = false;       // it had begun: Steam was up and planets were asked
                 while ((line = process.StandardOutput.ReadLine()) != null)
                 {
@@ -106,13 +107,37 @@ namespace Hd2Qd.LobbyBrowser
                         progressed = true;
                         if (progress != null) progress(Convert.ToInt32(pair[0]), Convert.ToInt32(pair[1]));
                     }
-                    else if (message.TryGetValue("rooms", out var rooms) && rooms is System.Collections.IList list)
+                    else if (message.TryGetValue("rooms", out var batch) && batch is System.Collections.IList list)
+                    {
+                        // one planet's rooms, not the answer: hand them on and keep reading
+                        progressed = true;
+                        var parsed = new List<Room>();
+                        foreach (var item in list)
+                            if (item is Dictionary<string, object> d)
+                            {
+                                var room = Room.FromJson(d);
+                                room.Dress(lang);                    // the words the list shows, in this language
+                                parsed.Add(room);
+                                result.Rooms.Add(room);              // the full set, for callers that wait for final
+                            }
+                        var planet = message.TryGetValue("planet", out var id) && id != null ? Convert.ToInt32(id) : 0;
+                        var selfLobby = message.TryGetValue("selfLobby", out var mine) && mine != null ? Convert.ToString(mine) : "";
+                        rooms?.Invoke(parsed, planet, selfLobby);
+                    }
+                    else if (message.ContainsKey("final"))
                     {
                         answered = true;
-                        Read(result, message, list, lang);
+                        Read(result, message, new List<object>(), lang);
+                        // rooms came in batches before PlayFab named their hosts; the final line
+                        // carries that map, so fold it back for every caller of Scan (the CLI
+                        // prints result.Rooms; the window merges its own rows in Finish).
+                        ApplyPlatforms(result, lang);
+                        if (message.TryGetValue("error", out var why) && !string.IsNullOrEmpty(Convert.ToString(why)))
+                            result.Error = Convert.ToString(why);
                     }
                     else if (message.TryGetValue("error", out var error) && !string.IsNullOrEmpty(Convert.ToString(error)))
                     {
+                        // an error does not throw away the planets already received
                         answered = true;
                         result.Error = Convert.ToString(error);
                     }
@@ -174,12 +199,36 @@ namespace Hd2Qd.LobbyBrowser
                 foreach (var pair in table)
                     if (pair.Value != null && int.TryParse(Convert.ToString(pair.Value), out var ms) && ms > 0)
                         result.SteamPings[pair.Key] = ms;
+            if (message.TryGetValue("platforms", out var plats) && plats is Dictionary<string, object> byLobby)
+                foreach (var pair in byLobby)
+                    if (pair.Value is Dictionary<string, object> fields)
+                    {
+                        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var field in fields)
+                            values[field.Key] = field.Value != null ? Convert.ToString(field.Value) : "";
+                        result.Platforms[pair.Key] = values;
+                    }
             foreach (var item in rooms)
                 if (item is Dictionary<string, object> d)
                 {
                     var room = Room.FromJson(d);
                     room.Dress(lang);                       // the words the list shows, in this language
                     result.Rooms.Add(room);
+                }
+        }
+
+        /// <summary>Apply the final per-lobby platform/host map to the rooms that arrived in
+        /// earlier batches. Kept as its own step so every consumer of Scan sees enriched data —
+        /// the CLI reads result.Rooms directly, while the window merges its separately built
+        /// rows in Finish.</summary>
+        internal static void ApplyPlatforms(ScanResult result, string lang)
+        {
+            foreach (var room in result.Rooms)
+                if (result.Platforms.TryGetValue(room.Lobby.ToString(CultureInfo.InvariantCulture), out var fields))
+                {
+                    if (fields.TryGetValue("platform", out var platform)) room.Platform = platform ?? "";
+                    if (fields.TryGetValue("host", out var host) && string.IsNullOrEmpty(room.Host)) room.Host = host ?? "";
+                    room.Dress(lang);
                 }
         }
 

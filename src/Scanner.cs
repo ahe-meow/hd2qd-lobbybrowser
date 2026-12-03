@@ -20,7 +20,8 @@ namespace Hd2Qd.LobbyBrowser
         const int MaxRooms = 900;
         const int SplitAt = 50;           // Steam's hard limit per request
 
-        internal static ScanResult Scan(Filters filters, string lang, Action<string> stage, Action<int, int> progress)
+        internal static ScanResult Scan(Filters filters, string lang, Action<string> stage, Action<int, int> progress,
+            Action<List<Room>, int, string> rooms)
         {
             var result = new ScanResult();
             // the planets are named by the caller (the manager reads the game's own table, with
@@ -41,16 +42,20 @@ namespace Hd2Qd.LobbyBrowser
             }
 
             result.Self = steam.SelfId.ToString(CultureInfo.InvariantCulture);
-
+            var selfLobby = Steam.SelfLobby();
             var seen = new HashSet<ulong>();
-            var ids = new List<ulong>();
+            var diffs = new HashSet<int>(filters.Difficulties);
+            if (filters.Difficulty > 0) diffs.Add(filters.Difficulty);
+            var now = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var done = 0;
             stage?.Invoke("scan");
+            stage?.Invoke("rooms");
             foreach (var planet in targets)
             {
                 progress?.Invoke(++done, targets.Count);
                 // like upstream: let Steam return every difficulty, then filter the rows here.
                 // Filtering in Steam's query drops rooms whose published difficulty is stale.
+                var ids = new List<ulong>();
                 var batch = steam.Query(planet, 0, filters.PublicOnly, null, 0, 0);
                 if (batch.Count >= SplitAt)
                     foreach (var range in new[] { new[] { "17", "5", "-2" }, new[] { "17", "6", "2" } })
@@ -59,28 +64,26 @@ namespace Hd2Qd.LobbyBrowser
                             if (!batch.Contains(id)) batch.Add(id);
                 foreach (var id in batch)
                     if (seen.Add(id)) ids.Add(id);
-                if (ids.Count >= MaxRooms) break;
-            }
 
-            stage?.Invoke("rooms");
-            steam.AskData(ids);
-            var now = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var rooms = new List<Room>(ids.Count);
-            foreach (var id in ids)
-            {
-                try { rooms.Add(steam.Read(id, lang, now)); }
-                catch { }                                 // a lobby closed between the list and the read
+                // ask, read, filter and dress this planet on its own, then send it straight to the
+                // manager: the list can fill while the remaining planets are still being scanned
+                steam.AskData(ids);
+                var read = new List<Room>(ids.Count);
+                foreach (var id in ids)
+                {
+                    try { read.Add(steam.Read(id, lang, now)); }
+                    catch { }                             // a lobby closed between the list and the read
+                }
+                var matched = read.Where(r => Match(r, filters)).ToList();
+                if (diffs.Count > 0) matched = matched.Where(r => diffs.Contains(r.Difficulty)).ToList();
+                steam.Names(matched);
+                foreach (var r in matched) r.Dress(lang);
+                matched.Sort((a, b) => a.Members != b.Members ? b.Members.CompareTo(a.Members)
+                    : a.Planet != b.Planet ? a.Planet.CompareTo(b.Planet) : b.Difficulty.CompareTo(a.Difficulty));
+                foreach (var r in matched) result.Rooms.Add(r);   // cumulative, for the final summary
+                rooms?.Invoke(matched, planet, selfLobby);
+                if (result.Rooms.Count >= MaxRooms) break;
             }
-
-            var matched = rooms.Where(r => Match(r, filters)).ToList();
-            var diffs = new HashSet<int>(filters.Difficulties);
-            if (filters.Difficulty > 0) diffs.Add(filters.Difficulty);
-            if (diffs.Count > 0) matched = matched.Where(r => diffs.Contains(r.Difficulty)).ToList();
-            steam.Names(matched);
-            foreach (var r in matched) r.Dress(lang);
-            matched.Sort((a, b) => a.Members != b.Members ? b.Members.CompareTo(a.Members)
-                : a.Planet != b.Planet ? a.Planet.CompareTo(b.Planet) : b.Difficulty.CompareTo(a.Difficulty));
-            result.Rooms = matched;
             return result;
         }
 

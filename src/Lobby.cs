@@ -300,6 +300,12 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>Steam's own relay latency (ms) per region, measured by the helper while its
         /// Steam session was up. Empty when Steam had no ping data — those regions use ICMP.</summary>
         internal Dictionary<string, int> SteamPings = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Per-lobby platform and host name, sent in the final helper message (rooms now
+        /// arrive in batches while the scan runs). Keyed by lobby ID; "platform" is steam/psn/xbox
+        /// and "host" the name PlayFab or Steam gave, both empty when not known.</summary>
+        internal Dictionary<string, Dictionary<string, string>> Platforms =
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
     }
 
     internal static class JoinLink

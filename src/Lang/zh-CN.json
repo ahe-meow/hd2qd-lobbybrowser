@@ -74,6 +74,7 @@
   "detail_platforms": "用 Steam 票据只读查询 PlayFab 公开资料",
   "detail_pings": "Steam 中继延迟（非房主 P2P），地区兜底测量",
   "found": "{1} 个星球上共 {0} 个房间。",
+  "found_so_far": "已找到 {0} 个房间…",
   "found_world": "全球列表共 {0} 个房间（读不到 api.helldivers2.dev 的星球表，只查了一次全球列表）。",
   "found_world_ok": "全球列表共 {0} 个房间。",
   "empty": "没有符合条件的房间，请放宽筛选。",

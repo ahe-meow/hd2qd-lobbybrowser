@@ -302,6 +302,288 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>The helper now emits a room batch per planet and one explicit final line
+        /// carrying metadata (not rooms). The manager's batch callback is the exact
+        /// Action&lt;List&lt;Room&gt;, int, string&gt; signature the incremental UI will merge.</summary>
+        static void CheckIncrementalScanProtocol(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var helper = asm.GetType("Hd2Qd.LobbyBrowser.Helper");
+                var resultType = asm.GetType("Hd2Qd.LobbyBrowser.ScanResult");
+                var hscan = helper != null ? helper.GetMethod("Scan", flags) : null;
+                var platforms = resultType != null
+                    ? resultType.GetField("Platforms", BindingFlags.NonPublic | BindingFlags.Instance) : null;
+
+                Func<ParameterInfo[], int, bool> isBatch = (ps, i) =>
+                {
+                    if (ps.Length <= i || !ps[i].ParameterType.IsGenericType
+                        || ps[i].ParameterType.GetGenericTypeDefinition() != typeof(Action<,,>)) return false;
+                    var args = ps[i].ParameterType.GetGenericArguments();
+                    return args.Length == 3 && args[0].IsGenericType
+                        && args[0].GetGenericTypeDefinition() == typeof(List<>)
+                        && args[0].GetGenericArguments()[0].Name == "Room"
+                        && args[1] == typeof(int) && args[2] == typeof(string);
+                };
+                var hp = hscan == null ? new ParameterInfo[0] : hscan.GetParameters();
+
+                // Scanner lives in the helper program, carried inside the DLL as a resource
+                var folder = Path.Combine(Home(), "protocol-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(folder);
+                var exe = Path.Combine(folder, "HD2QD.LobbyBrowser.Helper.exe");
+                using (var stream = asm.GetManifestResourceStream("HD2QD.LobbyBrowser.Helper.exe"))
+                using (var file = File.Create(exe)) stream.CopyTo(file);
+                var helperAsm = Assembly.LoadFrom(exe);
+                var scanner = helperAsm.GetType("Hd2Qd.LobbyBrowser.Scanner");
+                var scan = scanner != null ? scanner.GetMethod("Scan", flags) : null;
+                var sp = scan == null ? new ParameterInfo[0] : scan.GetParameters();
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var programSrc = File.Exists(Path.Combine(root, "helper", "Program.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "helper", "Program.cs")) : "";
+                var helperSrc = File.Exists(Path.Combine(root, "src", "Helper.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "Helper.cs")) : "";
+                var scannerSrc = File.Exists(Path.Combine(root, "src", "Scanner.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "Scanner.cs")) : "";
+
+                // one Say() sends rooms, planet and selfLobby together as a batch
+                var roomsAt = programSrc.IndexOf("[\"rooms\"]", StringComparison.Ordinal);
+                var window = roomsAt >= 0 && programSrc.Length - roomsAt > 300
+                    ? programSrc.Substring(roomsAt, 300) : "";
+                var batchOk = window.Contains("[\"planet\"]") && window.Contains("[\"selfLobby\"]");
+
+                // a final branch marks the answer; rooms alone do not
+                var roomsAt2 = helperSrc.IndexOf("TryGetValue(\"rooms\"", StringComparison.Ordinal);
+                var nextAt = roomsAt2 >= 0 ? helperSrc.IndexOf("else if", roomsAt2 + 10, StringComparison.Ordinal) : -1;
+                var roomsBlock = roomsAt2 >= 0 && nextAt > roomsAt2
+                    ? helperSrc.Substring(roomsAt2, nextAt - roomsAt2) : "";
+                var finalOk = helperSrc.Contains("ContainsKey(\"final\")") && !roomsBlock.Contains("answered = true");
+
+                // AskData is inside the per-planet loop, brace-matched from its opening
+                Func<string, int, string> body = (src, start) =>
+                {
+                    var open = src.IndexOf('{', start);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(open, i - open + 1);
+                    }
+                    return "";
+                };
+                var loopAt = scannerSrc.IndexOf("foreach (var planet in targets)", StringComparison.Ordinal);
+                var loopBody = loopAt >= 0 ? body(scannerSrc, loopAt) : "";
+                var askInLoop = loopBody.Contains("steam.AskData(");
+
+                // the final line's platforms map must actually land in ScanResult
+                var read = helper != null ? helper.GetMethod("Read", flags) : null;
+                var parsedPlatforms = false;
+                if (read != null && platforms != null && resultType != null)
+                {
+                    var scanResult = Activator.CreateInstance(resultType, true);
+                    var finalMessage = new Dictionary<string, object>
+                    {
+                        ["final"] = 1L,
+                        ["planets"] = 2L,
+                        ["self"] = "76561198055677224",
+                        ["selfLobby"] = "109775241936126970",
+                        ["platforms"] = new Dictionary<string, object>
+                        {
+                            ["109775241936126970"] = new Dictionary<string, object>
+                            {
+                                ["platform"] = "psn", ["host"] = "ahe-meow",
+                            },
+                        },
+                    };
+                    read.Invoke(null, new object[] { scanResult, finalMessage, new List<object>(), "en" });
+                    var map = platforms.GetValue(scanResult) as System.Collections.IDictionary;
+                    var entry = map != null && map.Contains("109775241936126970")
+                        ? map["109775241936126970"] as System.Collections.IDictionary : null;
+                    parsedPlatforms = entry != null && Convert.ToString(entry["platform"]) == "psn"
+                        && Convert.ToString(entry["host"]) == "ahe-meow";
+                }
+
+                var ok = hp.Length == 6 && isBatch(hp, 5)
+                    && sp.Length == 5 && isBatch(sp, 4)
+                    && platforms != null && platforms.FieldType == typeof(Dictionary<string, Dictionary<string, string>>)
+                    && programSrc.Contains("[\"final\"]") && programSrc.Contains("[\"platforms\"]") && batchOk
+                    && finalOk && askInLoop && parsedPlatforms;
+                Check("incremental scan protocol", ok,
+                    "scanner=" + sp.Length + "/" + isBatch(sp, 4) + " helper=" + hp.Length + "/" + isBatch(hp, 5)
+                    + " platforms=" + (platforms != null)
+                    + " final=" + programSrc.Contains("[\"final\"]") + " platformsLine=" + programSrc.Contains("[\"platforms\"]")
+                    + " batch=" + batchOk + " finalBranch=" + finalOk + " askInLoop=" + askInLoop
+                    + " parsedPlatforms=" + parsedPlatforms);
+            }
+            catch (Exception e)
+            {
+                Check("incremental scan protocol", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Batches arrive while the scan is still running: the window must fold them into
+        /// its rows without dropping a repeated lobby, and the final line must add metadata rather
+        /// than swap in a whole new list. An error after a few batches must leave those rows alone.</summary>
+        static void CheckIncrementalUiState(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var page = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
+                var room = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
+                var merge = page?.GetMethod("MergeRooms", flags);
+                var lobby = room?.GetField("Lobby", BindingFlags.NonPublic | BindingFlags.Instance);
+
+                // MergeRooms is called with a List<Room> and an IEnumerable<Room>; build both
+                // through reflection because Room is internal to the plugin.
+                var merged = false;
+                if (merge != null && merge.IsStatic && room != null && lobby != null)
+                {
+                    var listType = typeof(List<>).MakeGenericType(room);
+                    Func<ulong, object> make = id =>
+                    {
+                        var instance = Activator.CreateInstance(room, true);
+                        lobby.SetValue(instance, id);
+                        return instance;
+                    };
+                    var target = (System.Collections.IList)Activator.CreateInstance(listType);
+                    target.Add(make(1));
+                    var incoming = (System.Collections.IList)Activator.CreateInstance(listType);
+                    incoming.Add(make(1));
+                    incoming.Add(make(2));
+                    merge.Invoke(null, new object[] { target, incoming });
+                    var ids = target.Cast<object>().Select(r => (ulong)lobby.GetValue(r)).ToList();
+                    merged = ids.Count == 2 && ids.Count(id => id == 1) == 1 && ids.Contains(2UL);
+                }
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var pageSrc = File.Exists(Path.Combine(root, "src", "BrowserWindow.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "BrowserWindow.cs")) : "";
+                var en = File.ReadAllText(Path.Combine(root, "src", "Lang", "en.json"));
+                var zh = File.ReadAllText(Path.Combine(root, "src", "Lang", "zh-CN.json"));
+
+                // brace-matched method bodies; Refresh appears twice but only the page's has braces
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var refresh = body(pageSrc, "internal void Refresh()");
+                var finish = body(pageSrc, "void Finish(");
+
+                // the third Scan callback is the per-planet batch, merged inside Refresh
+                var roomsCallback = refresh.Contains("Helper.Scan(") &&
+                    System.Text.RegularExpressions.Regex.IsMatch(refresh, @"\(batch,\s*planet,\s*selfLobby\)\s*=>");
+                var mergedInRefresh = refresh.Contains("MergeRooms(");
+                var showRowsFlag = pageSrc.Contains("ShowRows(bool incremental");
+                var foundSoFar = en.Contains("\"found_so_far\"") && zh.Contains("\"found_so_far\"");
+
+                // final: enrich what is already on screen, never replace it with result.Rooms
+                var noFinalReplace = !finish.Contains("_rooms = result.Rooms");
+                var mergesPlatforms = finish.Contains("result.Platforms");
+                var errorAt = finish.IndexOf("if (result.Error != null)", StringComparison.Ordinal);
+                var errorBranch = errorAt >= 0 ? finish.Substring(errorAt) : finish;
+                var keepsOnError = !errorBranch.Contains("_rooms = new List<Room>()") &&
+                    !errorBranch.Contains("_list.ItemsSource = null");
+
+                var ok = merged && roomsCallback && mergedInRefresh && showRowsFlag && foundSoFar
+                    && noFinalReplace && mergesPlatforms && keepsOnError;
+                Check("incremental UI state", ok,
+                    "merge=" + merged + " roomsCallback=" + roomsCallback
+                    + " mergedInRefresh=" + mergedInRefresh + " showRowsFlag=" + showRowsFlag
+                    + " foundSoFar=" + foundSoFar + " noFinalReplace=" + noFinalReplace
+                    + " platforms=" + mergesPlatforms + " keepsOnError=" + keepsOnError);
+            }
+            catch (Exception e)
+            {
+                Check("incremental UI state", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Final-fix checks. The CLI reads result.Rooms directly, so the final platform
+        /// map must be folded back into those rooms (not only into the UI's separately built
+        /// rows). And the per-planet progress step must leave the running "found so far" status
+        /// alone: its callback and the batch callback are drained together on one dispatcher.</summary>
+        static void CheckFinalMergeAndProgress(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var helper = asm.GetType("Hd2Qd.LobbyBrowser.Helper");
+                var resultType = asm.GetType("Hd2Qd.LobbyBrowser.ScanResult");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                var apply = helper != null ? helper.GetMethod("ApplyPlatforms", flags) : null;
+                var rooms = resultType?.GetField("Rooms", BindingFlags.NonPublic | BindingFlags.Instance);
+                var platforms = resultType?.GetField("Platforms", BindingFlags.NonPublic | BindingFlags.Instance);
+                var lobbyField = roomType?.GetField("Lobby", BindingFlags.NonPublic | BindingFlags.Instance);
+                var hostField = roomType?.GetField("Host", BindingFlags.NonPublic | BindingFlags.Instance);
+                var platformField = roomType?.GetField("Platform", BindingFlags.NonPublic | BindingFlags.Instance);
+                var hostText = roomType?.GetProperty("HostText");
+
+                var merged = false;
+                string host = null, platform = null, shown = null;
+                if (apply != null && rooms != null && platforms != null && roomType != null
+                    && lobbyField != null && hostField != null && platformField != null)
+                {
+                    var result = Activator.CreateInstance(resultType, true);
+                    var room = Activator.CreateInstance(roomType, true);
+                    lobbyField.SetValue(room, 109775241936126970UL);
+                    hostField.SetValue(room, "");
+                    platformField.SetValue(room, "");
+                    ((System.Collections.IList)rooms.GetValue(result)).Add(room);
+                    ((System.Collections.IDictionary)platforms.GetValue(result))["109775241936126970"] =
+                        new Dictionary<string, string> { ["platform"] = "psn", ["host"] = "ahe-meow" };
+                    apply.Invoke(null, new object[] { result, "en" });
+                    host = Convert.ToString(hostField.GetValue(room));
+                    platform = Convert.ToString(platformField.GetValue(room));
+                    shown = hostText == null ? "" : Convert.ToString(hostText.GetValue(room, null));
+                    merged = platform == "psn" && host == "ahe-meow" && shown == "ahe-meow";
+                }
+                Check("final platform merge updates result.Rooms", merged,
+                    "apply=" + (apply != null) + " platform=" + platform + " host=" + host + " shown=" + shown);
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var pageSrc = File.Exists(Path.Combine(root, "src", "BrowserWindow.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "BrowserWindow.cs")) : "";
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var refresh = body(pageSrc, "internal void Refresh()");
+                var advance = body(pageSrc, "void AdvanceProgress(");
+                var sparesStatus = advance.Length > 0 && !advance.Contains("_status.Text =");
+                var usedInRefresh = refresh.Contains("AdvanceProgress(") && !refresh.Contains("SetProgress(\"scan\"");
+                var foundStatusKept = pageSrc.Contains("_status.Text = running");
+                Check("incremental progress keeps found-so-far status", sparesStatus && usedInRefresh && foundStatusKept,
+                    "sparesStatus=" + sparesStatus + " usedInRefresh=" + usedInRefresh + " foundStatus=" + foundStatusKept);
+            }
+            catch (Exception e)
+            {
+                Check("final platform merge updates result.Rooms", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>The progress bar must never invent a number: only the planet stage carries a
         /// counter. Both languages name every stage, and the helper carries the stage messages.</summary>
         static void CheckProgress(Assembly asm)
@@ -326,7 +608,7 @@ namespace Hd2Qd.Verify
                 var scan = helper != null ? helper.GetMethod("Scan", flags) : null;
                 var symbols = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(
                     Path.Combine(Path.GetDirectoryName(asm.Location), "HD2QD.LobbyBrowser.dll")));
-                Check("helper carries stage events", scan != null && scan.GetParameters().Length == 5
+                Check("helper carries stage events", scan != null && scan.GetParameters().Length == 6
                     && symbols.Contains("stage"),
                     "params=" + (scan == null ? -1 : scan.GetParameters().Length));
             }
@@ -915,6 +1197,9 @@ namespace Hd2Qd.Verify
             CheckPingRoute(asm);
             CheckSteamPings(asm);
             CheckRoomEstimates(asm);
+            CheckIncrementalScanProtocol(asm);
+            CheckIncrementalUiState(asm);
+            CheckFinalMergeAndProgress(asm);
             CheckProgress(asm);
             CheckAge(asm);
             CheckLanguage(asm);

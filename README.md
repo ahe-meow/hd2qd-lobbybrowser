@@ -154,6 +154,13 @@ The scan asks Steam for one planet at a time — the planets the game reports as
 `api.helldivers2.dev` — because Steam answers at most 50 lobbies per request. When that API cannot
 be read, the scan falls back to one worldwide list.
 
+Scan results now appear **one planet at a time**, as each planet's lobby data comes back, instead
+of all at once at the end. The first rows therefore arrive much sooner, and the list keeps growing
+while the scan is still running and the progress bar continues. The tradeoff: **finishing the whole
+scan can take longer**, because each planet waits for its own lobby data before it is shown. The
+**Platform** column is deliberately filled in only at the end, once all rooms are in, so it stays
+blank during the scan and populates on completion.
+
 ## Install
 
 **On its own:** take `HD2QD.LobbyBrowser.exe` from a release and run it. One file, no HD2QD, no
@@ -334,6 +341,11 @@ Steam 没测到的区域才回退到原项目的办法：对 `sdr_pops.json` 节
 > 12 个星球上共 465 个房间。· 星球表被限流，约 07:51:27 后恢复；本次用上次读到的星球表。
 
 星球表在管理器里读、不在 helper 里读，所以扫描本身除 Steam 外不发任何请求。
+
+扫描结果现在**逐星球出现**：每个星球的大厅数据一返回，这个星球的房间就加进列表，不再等到全部
+结束才一次性显示。因此前几行会明显更早出现——扫描进行中列表持续生长，进度条照常推进。代价是
+**扫描全部完成可能更慢**，因为每个星球都要先等自己的大厅数据返回才显示。**平台**列刻意留到最后、
+等所有房间都到齐后才填，所以扫描过程中这一列暂时为空，完成时一次补齐。
 
 ## 安装
 

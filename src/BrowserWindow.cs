@@ -1084,9 +1084,19 @@ namespace Hd2Qd.LobbyBrowser
             (!string.IsNullOrEmpty(room.Region) && _regions.Contains(room.Region.Trim().ToUpperInvariant()));
         bool MatchesDifficulty(Room room) => _difficulties.Count == 0 || _difficulties.Contains(room.Difficulty);
 
+        /// <summary>Fold a helper batch into the rows already on screen. A lobby seen twice keeps
+        /// one row, keyed by its Steam lobby id, so late or overlapping batches never duplicate it.</summary>
+        internal static void MergeRooms(List<Room> target, IEnumerable<Room> incoming)
+        {
+            var seen = new HashSet<ulong>(target.Select(r => r.Lobby));
+            foreach (var room in incoming)
+                if (seen.Add(room.Lobby)) target.Add(room);
+        }
+
         /// <summary>The rows as the filters leave them, sorted, with this player's room pinned:
-        /// what the list shows and what the count in the status bar speaks of.</summary>
-        void ShowRows()
+        /// what the list shows and what the count in the status bar speaks of. While a scan is
+        /// running the count becomes "found so far" and leaves the progress bar untouched.</summary>
+        void ShowRows(bool incremental = false)
         {
             var rooms = _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)).ToList();
             rooms.Sort(Compare);
@@ -1100,10 +1110,20 @@ namespace Hd2Qd.LobbyBrowser
             }
             foreach (var room in _rooms) room.IsMine = room.Lobby == mine?.Lobby;
             _list.ItemsSource = rooms;
-            _empty.Text = Words.Get(_lang, rooms.Count == 0 && _showHint ? "start_hint" : "empty");
+            // the running count is not a finished scan: it replaces the status without stopping
+            // the progress bar, which keeps showing the planet step it is working on. An empty
+            // table mid-scan says the same thing rather than "no lobby matches".
+            var running = incremental ? Words.F(_lang, "found_so_far", rooms.Count) : null;
+            _empty.Text = incremental ? running
+                : Words.Get(_lang, rooms.Count == 0 && _showHint ? "start_hint" : "empty");
             _empty.Visibility = rooms.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             SyncJoin(null);
-            SetFoundText(rooms.Count);
+            if (incremental)
+            {
+                _status.Text = running;
+                try { _foot?.Invoke(_status.Text, "Muted"); } catch { }
+            }
+            else SetFoundText(rooms.Count);
         }
 
         /// <summary>V28: the room you are already in has no Join button — it says so instead.</summary>
@@ -1222,6 +1242,20 @@ namespace Hd2Qd.LobbyBrowser
         /// percentage the scan cannot know.</summary>
         void SetProgress(string stage, int done, int total, List<int> planets, string lang)
         {
+            SetProgress(stage, done, total, planets, lang, true);
+        }
+
+        /// <summary>During an incremental scan the status line carries the running "found so far"
+        /// count set by ShowRows(true). A planet step must move the bar and its detail without
+        /// replacing that count: all these callbacks are drained together on the UI dispatcher,
+        /// so a status-setting progress step posted right after a batch would hide it immediately.</summary>
+        void AdvanceProgress(string stage, int done, int total, List<int> planets, string lang)
+        {
+            SetProgress(stage, done, total, planets, lang, false);
+        }
+
+        void SetProgress(string stage, int done, int total, List<int> planets, string lang, bool status)
+        {
             _progressTrack.Visibility = Visibility.Visible;
             _progressDetail.Visibility = Visibility.Visible;
             var percent = -1.0;
@@ -1229,37 +1263,37 @@ namespace Hd2Qd.LobbyBrowser
             switch (stage)
             {
                 case "steam":
-                    _status.Text = Words.Get(lang, "stage_steam");
+                    if (status) _status.Text = Words.Get(lang, "stage_steam");
                     detail = Words.Get(lang, "detail_steam");
                     break;
                 case "scan":
-                    _status.Text = Words.F(lang, "stage_scan", done, total);
+                    if (status) _status.Text = Words.F(lang, "stage_scan", done, total);
                     detail = planets != null && done > 0 && done <= planets.Count && planets[done - 1] > 0
                         ? Words.F(lang, "detail_scan", Tables.Planet(planets[done - 1], lang))
                         : Words.Get(lang, "detail_scan_more");
                     if (total > 0) percent = 100.0 * done / total;
                     break;
                 case "rooms":
-                    _status.Text = Words.Get(lang, "stage_rooms");
+                    if (status) _status.Text = Words.Get(lang, "stage_rooms");
                     detail = Words.Get(lang, "detail_rooms");
                     break;
                 case "pings":
-                    _status.Text = Words.Get(lang, "stage_pings");
+                    if (status) _status.Text = Words.Get(lang, "stage_pings");
                     detail = Words.Get(lang, "detail_pings");
                     break;
                 case "platforms":
-                    _status.Text = Words.Get(lang, "stage_platforms");
+                    if (status) _status.Text = Words.Get(lang, "stage_platforms");
                     detail = Words.Get(lang, "detail_platforms");
                     break;
                 default:
-                    _status.Text = Words.Get(lang, "stage_planets");
+                    if (status) _status.Text = Words.Get(lang, "stage_planets");
                     detail = Words.Get(lang, "detail_planets");
                     break;
             }
             _progressDetail.Text = detail;
             if (percent >= 0) Bar(percent);
             else Flow();
-            try { _foot?.Invoke(_status.Text, "Muted"); } catch { }
+            if (status) try { _foot?.Invoke(_status.Text, "Muted"); } catch { }
         }
 
         Filters Read()
@@ -1301,6 +1335,9 @@ namespace Hd2Qd.LobbyBrowser
             }
             _busy = true;
             _refresh.IsEnabled = false;
+            // a new scan empties the table; batches refill it as the helper reads each planet
+            _rooms = new List<Room>();
+            _list.ItemsSource = null;
             SetProgress("steam", 0, 0, null, lang);
             _showHint = false;
             _empty.Visibility = Visibility.Collapsed;
@@ -1324,7 +1361,37 @@ namespace Hd2Qd.LobbyBrowser
                 dispatcher.BeginInvoke((Action)(() => SetProgress("steam", 0, 0, planets, lang)));
                 var result = Helper.Scan(_home, filters, lang,
                     stage => dispatcher.BeginInvoke((Action)(() => SetProgress(stage, 0, 0, planets, lang))),
-                    (done, total) => dispatcher.BeginInvoke((Action)(() => SetProgress("scan", done, total, planets, lang))));
+                    (done, total) => dispatcher.BeginInvoke((Action)(() => AdvanceProgress("scan", done, total, planets, lang))),
+                    (batch, planet, selfLobby) => dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        // the helper knows only lobby data: the manager adds the table-derived
+                        // map types, the planet-level variants and this language's words
+                        var effects = War.Effects(_home);
+                        foreach (var room in batch)
+                        {
+                            if (room.MapTypes.Count == 0) room.MapTypes = Tables.MapTypes(room.MissionHash);
+                            if (room.Variants.Count == 0 && effects.TryGetValue(room.Planet, out var batchVariants))
+                                room.Variants = new List<string>(batchVariants);
+                            room.Dress(lang);
+                        }
+                        var selected = (_list.SelectedItem as Room)?.Lobby;
+                        MergeRooms(_rooms, batch);
+                        // a batch carries the joined lobby too; keep the pinned room current
+                        if (!string.IsNullOrEmpty(selfLobby))
+                        {
+                            _selfLobby = selfLobby;
+                            var mine = _rooms.FirstOrDefault(r => r.Lobby.ToString(CultureInfo.InvariantCulture) == selfLobby);
+                            if (mine != null) _selfRoom = mine;
+                        }
+                        ShowRows(true);
+                        // re-sorting replaces ItemsSource: select the same lobby by id, not object
+                        if (selected.HasValue)
+                        {
+                            var row = ((System.Collections.IEnumerable)_list.ItemsSource)?.Cast<Room>()
+                                .FirstOrDefault(r => r.Lobby == selected.Value);
+                            if (row != null) _list.SelectedItem = row;
+                        }
+                    })));
                 return Tuple.Create(result, note);
             }).ContinueWith(task => dispatcher.BeginInvoke((Action)(() => Finish(task, lang))));
         }
@@ -1343,13 +1410,13 @@ namespace Hd2Qd.LobbyBrowser
             if (result.Error != null)
             {
                 SetStatus(note == null ? result.Error : result.Error + " · " + note);
-                _rooms = new List<Room>();
-                _list.ItemsSource = null;
+                // batches may already have filled the table: an error does not throw them away
                 _empty.Text = result.Error;
-                _empty.Visibility = Visibility.Visible;
+                _empty.Visibility = _rooms.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 return;
             }
-            _rooms = result.Rooms;
+            // The rows came from the batches; the final line only adds what Steam had to stay
+            // open for. Never swap in result.Rooms — that would drop rows shown incrementally.
             _self = result.Self;
             _steamPings = result.SteamPings;
             _scannedPlanets = result.Planets;
@@ -1361,6 +1428,12 @@ namespace Hd2Qd.LobbyBrowser
             var effects = _effects;
             foreach (var room in _rooms)
             {
+                // platform and host arrived in the final message, keyed by lobby id
+                if (result.Platforms.TryGetValue(room.Lobby.ToString(CultureInfo.InvariantCulture), out var fields))
+                {
+                    if (fields.TryGetValue("platform", out var platform)) room.Platform = platform ?? "";
+                    if (fields.TryGetValue("host", out var host) && string.IsNullOrEmpty(room.Host)) room.Host = host ?? "";
+                }
                 if (room.MapTypes.Count == 0) room.MapTypes = Tables.MapTypes(room.MissionHash);
                 if (room.Variants.Count == 0 && effects.TryGetValue(room.Planet, out var variants))
                     room.Variants = new List<string>(variants);
@@ -1375,7 +1448,7 @@ namespace Hd2Qd.LobbyBrowser
             }
             _missions.RemoveWhere(hash => _rooms.All(r => (r.MissionHash ?? "") != hash));
             UpdateFilterLabels();
-            ShowRows();
+            ShowRows(false);
             MeasurePings(lang);
         }
 
