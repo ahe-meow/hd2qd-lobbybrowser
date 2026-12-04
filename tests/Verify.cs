@@ -181,6 +181,20 @@ namespace Hd2Qd.Verify
                 on.SetValue(four[2], true);
                 exclusive?.Invoke(null, new object[] { four, "0", four[2] });
                 var onlySpecific = State().SequenceEqual(new[] { false, false, true, false });
+                var chooseAll = type.GetMethod("ChooseAll", flags);
+                var bulk = (System.Collections.IList)Activator.CreateInstance(
+                    typeof(List<>).MakeGenericType(itemType));
+                for (var i = 0; i < 4; i++)
+                {
+                    var item = Activator.CreateInstance(itemType, true);
+                    key.SetValue(item, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    bulk.Add(item);
+                }
+                on.SetValue(bulk[2], true);
+                chooseAll?.Invoke(null, new object[] { bulk, "", true, "0" });
+                var bulkAll = bulk.Cast<object>().Select(i => (bool)on.GetValue(i)).SequenceEqual(new[] { true, false, false, false });
+                chooseAll?.Invoke(null, new object[] { bulk, "", false, "0" });
+                var bulkInvert = bulk.Cast<object>().Select(i => (bool)on.GetValue(i)).SequenceEqual(new[] { false, true, true, true });
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
                 var allAny = (string)get.Invoke(null, new object[] { "zh-CN", "diff_any" }) == "所有难度"
@@ -212,11 +226,12 @@ namespace Hd2Qd.Verify
                     && enText.Contains("\"filter_exclude\"") && zhText.Contains("\"filter_exclude\"");
                 Check("picker all and invert", allOn && invert && zh == "全选" && en == "Invert"
                     && onlyAll && onlySpecific && allAny && page.Contains("exclusiveKey: \"0\"")
-                    && cycles && triScoped && triContracts,
+                    && cycles && triScoped && triContracts && bulkAll && bulkInvert,
                     "all=" + allOn + " invert=" + invert + " zh=" + zh + " en=" + en +
                     " exclusive=" + onlyAll + "/" + onlySpecific + " found=" + (exclusive != null) +
                     " state=" + string.Join(",", State().Select(v => v ? "1" : "0")) + " allAny=" + allAny +
-                    " cycle=" + cycles + " scoped=" + triScoped + " triUI=" + triContracts);
+                    " cycle=" + cycles + " scoped=" + triScoped + " triUI=" + triContracts +
+                    " bulk=" + bulkAll + "/" + bulkInvert);
             }
             catch (Exception e)
             {

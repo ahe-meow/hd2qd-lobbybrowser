@@ -50,23 +50,30 @@ namespace Hd2Qd.LobbyBrowser
 
         internal static int Cycle(int state) => (state + 1) % 3;
 
+        internal static void ChooseAll(List<Item> items, string needle, bool select, string exclusiveKey)
+        {
+            Choose(items, needle, select);
+            if (string.IsNullOrEmpty(exclusiveKey)) return;
+            var all = items.FirstOrDefault(i => i.Key == exclusiveKey);
+            if (all == null) return;
+            if (select)
+                foreach (var item in items) item.On = item.Key == exclusiveKey;
+            else if (all.On) all.On = false;
+        }
+
         /// <summary>One row can stand for "all": ticking it clears the others, and ticking any
         /// other row clears it. Used by the difficulty menu, harmless where no key is named.</summary>
         internal static void ApplyExclusive(List<Item> items, string exclusiveKey, Item clicked = null)
         {
             if (string.IsNullOrEmpty(exclusiveKey)) return;
             var all = items.FirstOrDefault(i => i.Key == exclusiveKey);
-            if (all == null) return;
-            if (clicked != null && clicked.Key == exclusiveKey)
+            if (all == null || clicked == null) return;
+            if (clicked.Key == exclusiveKey)
             {
                 foreach (var item in items)
-                    if (item != all) item.On = false;
+                    if (item.Key != exclusiveKey) item.On = false;
             }
-            else if (clicked != null && clicked.On) all.On = false;
-            else if (all.On)
-                foreach (var item in items)
-                    if (item != all) item.On = false;
-            else if (items.Any(i => i != all && i.On)) all.On = false;
+            else if (clicked.On) all.On = false;
         }
 
         internal static Popup Show(FrameworkElement anchor, string title, string hint,
@@ -250,8 +257,8 @@ namespace Hd2Qd.LobbyBrowser
             else
             {
                 AddAction(clear, () => { foreach (var item in items) item.On = false; });
-                AddAction(invert, () => Choose(items, (search.Text ?? "").Trim(), false));
-                AddAction(all, () => Choose(items, (search.Text ?? "").Trim(), true));
+                AddAction(invert, () => ChooseAll(items, (search.Text ?? "").Trim(), false, exclusiveKey));
+                AddAction(all, () => ChooseAll(items, (search.Text ?? "").Trim(), true, exclusiveKey));
             }
             head.Children.Add(Chrome.Title(title));
 
