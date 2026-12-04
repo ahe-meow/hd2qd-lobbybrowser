@@ -174,11 +174,38 @@ namespace Hd2Qd.Verify
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
                 var allAny = (string)get.Invoke(null, new object[] { "zh-CN", "diff_any" }) == "所有难度"
                     && (string)get.Invoke(null, new object[] { "en", "diff_any" }) == "All difficulties";
+                var cycle = type.GetMethod("Cycle", flags);
+                var chooseTri = type.GetMethod("ChooseTri", flags);
+                var stateField = itemType.GetField("State", BindingFlags.NonPublic | BindingFlags.Instance);
+                var tri = (System.Collections.IList)Activator.CreateInstance(
+                    typeof(List<>).MakeGenericType(itemType));
+                foreach (var name in new[] { "a", "b", "c", "d" })
+                {
+                    var item = Activator.CreateInstance(itemType, true);
+                    text.SetValue(item, name);
+                    tri.Add(item);
+                }
+                chooseTri?.Invoke(null, new object[] { tri, "a", 2 });
+                var triStates = stateField == null ? new int[0]
+                    : tri.Cast<object>().Select(i => (int)stateField.GetValue(i)).ToArray();
+                var triScoped = triStates.SequenceEqual(new[] { 2, 0, 0, 0 });
+                var cycles = cycle != null && (int)cycle.Invoke(null, new object[] { 0 }) == 1
+                    && (int)cycle.Invoke(null, new object[] { 1 }) == 2
+                    && (int)cycle.Invoke(null, new object[] { 2 }) == 0;
+                var ui = File.ReadAllText(Path.Combine(root, "Ui.xaml"));
+                var pickerSrc = File.ReadAllText(Path.Combine(root, "Picker.cs"));
+                var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
+                var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
+                var triContracts = ui.Contains("x:Key=\"TriTick\"") && ui.Contains("Value=\"{x:Null}\"")
+                    && pickerSrc.Contains("IsThreeState = triState")
+                    && enText.Contains("\"filter_exclude\"") && zhText.Contains("\"filter_exclude\"");
                 Check("picker all and invert", allOn && invert && zh == "全选" && en == "Invert"
-                    && onlyAll && onlySpecific && allAny && page.Contains("exclusiveKey: \"0\""),
+                    && onlyAll && onlySpecific && allAny && page.Contains("exclusiveKey: \"0\"")
+                    && cycles && triScoped && triContracts,
                     "all=" + allOn + " invert=" + invert + " zh=" + zh + " en=" + en +
                     " exclusive=" + onlyAll + "/" + onlySpecific + " found=" + (exclusive != null) +
-                    " state=" + string.Join(",", State().Select(v => v ? "1" : "0")) + " allAny=" + allAny);
+                    " state=" + string.Join(",", State().Select(v => v ? "1" : "0")) + " allAny=" + allAny +
+                    " cycle=" + cycles + " scoped=" + triScoped + " triUI=" + triContracts);
             }
             catch (Exception e)
             {

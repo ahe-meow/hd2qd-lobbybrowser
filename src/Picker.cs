@@ -24,6 +24,7 @@ namespace Hd2Qd.LobbyBrowser
             internal bool Hot;          // count > 0: the note is painted yellow, as upstream's .warm
             internal string Group;      // sector for planets; a group header/chip when present
             internal bool On;
+            internal int State;         // 0 unchecked, 1 include, 2 exclude
         }
 
         /// <summary>The search narrows what the bulk actions touch: a row hidden by the search
@@ -40,6 +41,14 @@ namespace Hd2Qd.LobbyBrowser
             foreach (var item in items)
                 if (Matches(item, needle)) item.On = select || !item.On;
         }
+
+        internal static void ChooseTri(List<Item> items, string needle, int state)
+        {
+            foreach (var item in items)
+                if (Matches(item, needle)) item.State = state;
+        }
+
+        internal static int Cycle(int state) => (state + 1) % 3;
 
         /// <summary>One row can stand for "all": ticking it clears the others, and ticking any
         /// other row clears it. Used by the difficulty menu, harmless where no key is named.</summary>
@@ -78,8 +87,11 @@ namespace Hd2Qd.LobbyBrowser
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var box = new CheckBox
                 {
-                    Style = Theme.S("Tick"),
-                    IsChecked = item.On,
+                    Style = Theme.S(triState ? "TriTick" : "Tick"),
+                    IsThreeState = triState,
+                    IsChecked = triState
+                        ? (item.State == 1 ? true : item.State == 2 ? (bool?)null : false)
+                        : item.On,
                     Content = new TextBlock
                     {
                         Text = item.Text, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis,
@@ -87,7 +99,14 @@ namespace Hd2Qd.LobbyBrowser
                     },
                     Margin = new Thickness(0, 0, 8, 0),
                 };
-                box.Click += (s, e) => { item.On = box.IsChecked == true; ApplyExclusive(items, exclusiveKey, item); changed(); if (grouped || exclusiveKey != null) Paint(); };
+                box.Click += (s, e) =>
+                {
+                    if (triState) item.State = Cycle(item.State);
+                    else item.On = box.IsChecked == true;
+                    ApplyExclusive(items, exclusiveKey, item);
+                    changed();
+                    if (grouped || triState || exclusiveKey != null) Paint();
+                };
                 row.Children.Add(box);
                 if (!string.IsNullOrEmpty(item.Note))
                 {
@@ -221,10 +240,19 @@ namespace Hd2Qd.LobbyBrowser
                 DockPanel.SetDock(button, Dock.Right);
                 head.Children.Add(button);
             }
-            // docked right, so added right to left: 全选 反选 清空 read left to right
-            AddAction(clear, () => { foreach (var item in items) item.On = false; });
-            AddAction(invert, () => Choose(items, (search.Text ?? "").Trim(), false));
-            AddAction(all, () => Choose(items, (search.Text ?? "").Trim(), true));
+            // docked right, so added right to left: the labels read left to right
+            if (triState)
+            {
+                AddAction(clear, () => ChooseTri(items, (search.Text ?? "").Trim(), 0));
+                AddAction(filterExclude, () => ChooseTri(items, (search.Text ?? "").Trim(), 2));
+                AddAction(all, () => ChooseTri(items, (search.Text ?? "").Trim(), 1));
+            }
+            else
+            {
+                AddAction(clear, () => { foreach (var item in items) item.On = false; });
+                AddAction(invert, () => Choose(items, (search.Text ?? "").Trim(), false));
+                AddAction(all, () => Choose(items, (search.Text ?? "").Trim(), true));
+            }
             head.Children.Add(Chrome.Title(title));
 
             var body = new StackPanel { Width = 330 };

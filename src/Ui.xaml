@@ -238,6 +238,48 @@
     </Setter>
   </Style>
 
+  <!-- a three-state tick: yellow check to include, muted cross to exclude, hollow to leave alone -->
+  <Style x:Key="TriTick" TargetType="CheckBox" BasedOn="{StaticResource Tick}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <DockPanel Background="Transparent">
+            <Border x:Name="b" DockPanel.Dock="Left" Width="20" Height="20" Background="{StaticResource Ground900}"
+                    BorderBrush="{StaticResource Grid}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <Grid>
+                <Path x:Name="mark" Data="M3,9.5 L7.5,14 L15,5.5" Stroke="{StaticResource TapeInk}" StrokeThickness="2.2"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                <Path x:Name="cross" Data="M4,4 L14,14 M14,4 L4,14" Stroke="{StaticResource Muted}" StrokeThickness="2"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+              </Grid>
+            </Border>
+            <ContentPresenter VerticalAlignment="Center"/>
+          </DockPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Ink}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Blue}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="b" Property="Background" Value="{StaticResource Yellow}"/>
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Yellow}"/>
+              <Setter TargetName="mark" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="{x:Null}">
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Muted}"/>
+              <Setter TargetName="cross" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- the right-click menu: a plain dark list, its chosen line lit -->
   <Style TargetType="ContextMenu">
     <Setter Property="OverridesDefaultStyle" Value="True"/>

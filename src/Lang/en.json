@@ -98,6 +98,7 @@
   "mission_pick": "Filter by mission",
   "filter_search": "Search…",
   "filter_clear": "Clear",
+  "filter_exclude": "Exclude",
   "filter_all": "Select all",
   "filter_invert": "Invert",
   "filter_empty": "Nothing matches.",
