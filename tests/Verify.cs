@@ -707,32 +707,35 @@ namespace Hd2Qd.Verify
                 var home = Path.Combine(Home(), "scan-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(home);
                 var path = (string)pathOf.Invoke(null, new object[] { home });
-                var none = (int)load.Invoke(null, new object[] { home });
-                save.Invoke(null, new object[] { home, 8 });
-                var saved = (int)load.Invoke(null, new object[] { home });
-                File.WriteAllText(path, "{\"scanPerFront\":999}");
-                var high = (int)load.Invoke(null, new object[] { home });
-                File.WriteAllText(path, "{\"scanPerFront\":2}");
-                var low = (int)load.Invoke(null, new object[] { home });
+                var none = (int)load.Invoke(null, new object[] { home, 3 });
+                save.Invoke(null, new object[] { home, 30, 3 });
+                var saved = (int)load.Invoke(null, new object[] { home, 3 });
+                File.WriteAllText(path, "{\"scanTotal\":999}");
+                var high = (int)load.Invoke(null, new object[] { home, 3 });
+                File.WriteAllText(path, "{\"scanTotal\":2}");
+                var low = (int)load.Invoke(null, new object[] { home, 3 });
+                File.WriteAllText(path, "{\"scanPerFront\":5}");
+                var legacy = (int)load.Invoke(null, new object[] { home, 3 });
                 File.WriteAllText(path, "{");
-                var broken = (int)load.Invoke(null, new object[] { home });
+                var broken = (int)load.Invoke(null, new object[] { home, 3 });
                 var e5 = (int)estimate.Invoke(null, new object[] { 5 });
-                var e3 = (int)estimate.Invoke(null, new object[] { 3 });
-                var e10 = (int)estimate.Invoke(null, new object[] { 10 });
+                var e15 = (int)estimate.Invoke(null, new object[] { 15 });
+                var e45 = (int)estimate.Invoke(null, new object[] { 45 });
                 var live = asm.GetType("Hd2Qd.LobbyBrowser.Live", false);
                 var choose = live?.GetMethod("Choose", flags);
                 var chooseOk = choose != null && choose.GetParameters().Length == 3;
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var scanner = File.ReadAllText(Path.Combine(root, "Scanner.cs"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
-                var ok = none == 5 && saved == 8 && high == 10 && low == 3 && broken == 5 &&
-                    e5 == 23 && e3 == 16 && e10 == 41 && chooseOk &&
-                    scanner.Contains("const int MaxQueries = 30;") &&
+                var ok = none == 15 && saved == 30 && high == 45 && low == 15
+                    && legacy == 15 && broken == 15 && e5 == 11 && e15 == 23 && e45 == 59 && chooseOk &&
+                    scanner.Contains("const int MaxQueries = 45;") &&
                     page.Contains("filters.Planets.AddRange(_planets)") && page.Contains("Live.Pick(") &&
                     page.Contains("SetFoundText(");
                 Check("scan settings and scan range", ok,
-                    "none=" + none + " saved=" + saved + " high=" + high + " low=" + low + " broken=" + broken +
-                    " estimate=" + e3 + "/" + e5 + "/" + e10 + " choose=" + chooseOk);
+                    "none=" + none + " saved=" + saved + " high=" + high + " low=" + low +
+                    " legacy=" + legacy + " broken=" + broken +
+                    " estimate=" + e5 + "/" + e15 + "/" + e45 + " choose=" + chooseOk);
             }
             catch (Exception e)
             {
@@ -740,8 +743,8 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>The slider's upper half must reach the scanner: ten per front is thirty
-        /// planets, not the old twenty-planet cap.</summary>
+        /// <summary>The total is split across the selected fronts and capped at 45 planets;
+        /// an uneven total gives the spare planets to Terminids first, then Automatons.</summary>
         static void CheckScanChooseCount(Assembly asm)
         {
             try
@@ -763,7 +766,7 @@ namespace Hd2Qd.Verify
                     var seededFronts = new Dictionary<int, string>();
                     var key = 1;
                     foreach (var front in new[] { "Terminids", "Automatons", "Illuminate" })
-                        for (var i = 0; i < 12; i++)
+                        for (var i = 0; i < 15; i++)
                         {
                             seededCounts[key] = 100 - i;
                             seededFronts[key] = front;
@@ -771,10 +774,21 @@ namespace Hd2Qd.Verify
                         }
                     counts.SetValue(null, seededCounts);
                     fronts.SetValue(null, seededFronts);
-                    var picked = (System.Collections.IEnumerable)choose.Invoke(null,
-                        new object[] { new List<string> { "Terminids", "Automatons", "Illuminate" }, 0, 10 });
-                    var count = picked.Cast<int>().Count();
-                    Check("scan choose honors per-front count", count == 30, "picked=" + count);
+                    var all = new List<string> { "Terminids", "Automatons", "Illuminate" };
+                    var seven = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 0, 7 });
+                    var split = seven.Cast<int>().SequenceEqual(new[] { 1, 2, 3, 16, 17, 31, 32 });
+                    var five = (System.Collections.IEnumerable)choose.Invoke(null,
+                        new object[] { new List<string> { "Terminids", "Automatons" }, 0, 5 });
+                    var twoLines = five.Cast<int>().SequenceEqual(new[] { 1, 2, 3, 16, 17 });
+                    var one = (System.Collections.IEnumerable)choose.Invoke(null,
+                        new object[] { new List<string> { "Illuminate" }, 0, 15 });
+                    var oneLine = one.Cast<int>().Count() == 15 && one.Cast<int>().All(p => p >= 31);
+                    var fortyFive = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 0, 45 });
+                    var sixty = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 0, 60 });
+                    Check("scan choose honors per-front count", split && twoLines && oneLine
+                        && fortyFive.Cast<int>().Count() == 45 && sixty.Cast<int>().Count() == 45,
+                        "split=" + split + " twoLines=" + twoLines + " oneLine=" + oneLine +
+                        " high=" + fortyFive.Cast<int>().Count() + " capped=" + sixty.Cast<int>().Count());
                 }
                 finally
                 {

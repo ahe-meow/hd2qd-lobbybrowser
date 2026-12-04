@@ -76,7 +76,7 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>The planets of these fronts with the most players, and a word for the status
         /// bar when the table could not be had (null when it could): the pick falls back to the
         /// last table read, or to nothing — one worldwide request — if there is none.</summary>
-        internal static List<int> Pick(List<string> fronts, int difficulty, string home, string lang, int perFront, out string note)
+        internal static List<int> Pick(List<string> fronts, int difficulty, string home, string lang, int total, out string note)
         {
             lock (Gate)
             {
@@ -94,7 +94,7 @@ namespace Hd2Qd.LobbyBrowser
                 {
                     Fetch(home, lang, out note);
                 }
-                return Choose(fronts, difficulty, perFront);
+                return Choose(fronts, difficulty, total);
             }
         }
 
@@ -167,23 +167,25 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
-        static List<int> Choose(List<string> fronts, int difficulty, int perFront)
+        static List<int> Choose(List<string> fronts, int difficulty, int total)
         {
+            var priority = new[] { "Terminids", "Automatons", "Illuminate" };
+            var lines = (fronts != null && fronts.Count > 0 ? fronts : new List<string>(priority))
+                .OrderBy(f => { var i = Array.IndexOf(priority, f); return i < 0 ? priority.Length : i; })
+                .ToList();
+            var share = total / Math.Max(1, lines.Count);
+            var remainder = total % Math.Max(1, lines.Count);
             var picks = new List<int>();
-            var lines = fronts != null && fronts.Count > 0
-                ? fronts
-                : new List<string> { "Terminids", "Automatons", "Illuminate" };
-            var per = perFront;
-            foreach (var front in lines)
+            for (var i = 0; i < lines.Count; i++)
             {
-                var candidates = _counts
-                    .Where(kv => kv.Key > 0 && kv.Value > 0 && Front(kv.Key) == front)
+                var quota = share + (i < remainder ? 1 : 0);
+                picks.AddRange(_counts
+                    .Where(kv => kv.Key > 0 && kv.Value > 0 && Front(kv.Key) == lines[i])
                     .OrderByDescending(kv => kv.Value)
                     .Select(kv => kv.Key)
-                    .Take(per);
-                picks.AddRange(candidates);
+                    .Take(quota));
             }
-            return picks.Take(30).ToList();
+            return picks.Take(45).ToList();
         }
 
         /// <summary>The live table wins; the game's own static faction table fills in a planet
