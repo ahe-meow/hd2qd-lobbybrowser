@@ -16,7 +16,9 @@ namespace Hd2Qd.LobbyBrowser
         internal int Difficulty;
         internal List<int> Difficulties = new List<int>();
         internal List<int> Maps = new List<int>();
+        internal List<int> MapExcludes = new List<int>();
         internal List<string> Vars = new List<string>();
+        internal List<string> VarExcludes = new List<string>();
         internal List<string> Regions = new List<string>();
         internal bool PublicOnly = true;
         internal bool HideNoSession = true;
@@ -34,7 +36,9 @@ namespace Hd2Qd.LobbyBrowser
             ["difficulty"] = Difficulty,
             ["difficulties"] = Difficulties.ConvertAll(d => (object)d),
             ["maps"] = Maps.ConvertAll(m => (object)m),
+            ["mapExcludes"] = MapExcludes.ConvertAll(m => (object)m),
             ["vars"] = new List<object>(Vars),
+            ["varExcludes"] = new List<object>(VarExcludes),
             ["regions"] = new List<object>(Regions),
             ["publicOnly"] = PublicOnly,
             ["hideNoSession"] = HideNoSession,
@@ -50,14 +54,17 @@ namespace Hd2Qd.LobbyBrowser
             var preset = new Preset();
             preset.Name = Text(d, "name");
             preset.Difficulty = Number(d, "difficulty");
-            foreach (var key in new[] { "difficulties", "maps" })
+            foreach (var key in new[] { "difficulties", "maps", "mapExcludes" })
                 if (d.TryGetValue(key, out var values) && values is System.Collections.IList entries)
                 {
-                    var target = key == "maps" ? preset.Maps : preset.Difficulties;
+                    var target = key == "maps" ? preset.Maps
+                        : key == "mapExcludes" ? preset.MapExcludes : preset.Difficulties;
                     foreach (var v in entries) if (v != null) target.Add(Convert.ToInt32(v));
                 }
             if (d.TryGetValue("vars", out var vars) && vars is System.Collections.IList varList)
                 foreach (var v in varList) if (v != null) preset.Vars.Add(Convert.ToString(v));
+            if (d.TryGetValue("varExcludes", out var varEx) && varEx is System.Collections.IList varExList)
+                foreach (var v in varExList) if (v != null) preset.VarExcludes.Add(Convert.ToString(v));
             if (d.TryGetValue("regions", out var regions) && regions is System.Collections.IList regionList)
                 foreach (var v in regionList) if (v != null) preset.Regions.Add(Convert.ToString(v));
             preset.PublicOnly = Flag(d, "publicOnly", true);

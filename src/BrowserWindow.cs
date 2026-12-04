@@ -168,7 +168,9 @@ namespace Hd2Qd.LobbyBrowser
         readonly HashSet<int> _planets = new HashSet<int>();
         readonly HashSet<string> _missions = new HashSet<string>();     // by mission hash
         readonly HashSet<int> _mapSel = new HashSet<int>();             // V26/V27: contains-any
+        readonly HashSet<int> _mapEx = new HashSet<int>();              // excluded map types
         readonly HashSet<string> _varSel = new HashSet<string>();       // V27: contains-any
+        readonly HashSet<string> _varEx = new HashSet<string>();        // excluded variants
         readonly HashSet<string> _regions = new HashSet<string>();      // upstream: region codes
         readonly HashSet<int> _difficulties = new HashSet<int>();       // V28: 0 = any
         string _selfLobby = "";                                          // V28: my current lobby
@@ -686,21 +688,24 @@ namespace Hd2Qd.LobbyBrowser
                 Key = k.ToString(CultureInfo.InvariantCulture),
                 Text = Tables.MapTypeName(k, _lang),
                 Note = Words.F(_lang, "map_count", counts[k]),
-                On = _mapSel.Contains(k),
+                State = _mapSel.Contains(k) ? 1 : _mapEx.Contains(k) ? 2 : 0,
             }).ToList();
             _openPopup = Picker.Show(_mapButton, Words.Get(_lang, "map_pick"), Words.Get(_lang, "filter_search"),
                 Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
                 Words.Get(_lang, "filter_empty"), items, () =>
                 {
                     _mapSel.Clear();
-                    foreach (var item in items.Where(i => i.On))
+                    _mapEx.Clear();
+                    foreach (var item in items)
                     {
                         int value;
-                        if (int.TryParse(item.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out value)) _mapSel.Add(value);
+                        if (!int.TryParse(item.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out value)) continue;
+                        if (item.State == 1) _mapSel.Add(value);
+                        else if (item.State == 2) _mapEx.Add(value);
                     }
                     UpdateFilterLabels();
                     ShowRows();
-                });
+                }, triState: true, filterExclude: Words.Get(_lang, "filter_exclude"));
             WatchPopup(_openPopup);
         }
 
@@ -726,17 +731,22 @@ namespace Hd2Qd.LobbyBrowser
                     Key = k,
                     Text = Tables.VariantName(k, _lang),
                     Note = Words.F(_lang, "variant_count", counts.ContainsKey(k) ? counts[k] : 0),
-                    On = _varSel.Contains(k),
+                    State = _varSel.Contains(k) ? 1 : _varEx.Contains(k) ? 2 : 0,
                 }).ToList();
             _openPopup = Picker.Show(_variantButton, Words.Get(_lang, "variant_pick"), Words.Get(_lang, "filter_search"),
                 Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
                 Words.Get(_lang, "variant_empty"), items, () =>
                 {
                     _varSel.Clear();
-                    foreach (var item in items.Where(i => i.On)) _varSel.Add(item.Key);
+                    _varEx.Clear();
+                    foreach (var item in items)
+                    {
+                        if (item.State == 1) _varSel.Add(item.Key);
+                        else if (item.State == 2) _varEx.Add(item.Key);
+                    }
                     UpdateFilterLabels();
                     ShowRows();
-                });
+                }, triState: true, filterExclude: Words.Get(_lang, "filter_exclude"));
             WatchPopup(_openPopup);
         }
 
@@ -957,7 +967,9 @@ namespace Hd2Qd.LobbyBrowser
             Difficulty = _difficultyValue,
             Difficulties = _difficulties.ToList(),
             Maps = _mapSel.ToList(),
+            MapExcludes = _mapEx.ToList(),
             Vars = _varSel.ToList(),
+            VarExcludes = _varEx.ToList(),
             Regions = _regions.ToList(),
             PublicOnly = _publicOnly.IsChecked == true,
             HideNoSession = _hideNoSession.IsChecked == true,
@@ -980,8 +992,12 @@ namespace Hd2Qd.LobbyBrowser
             foreach (var diff in preset.Difficulties) _difficulties.Add(diff);
             _mapSel.Clear();
             foreach (var map in preset.Maps) _mapSel.Add(map);
+            _mapEx.Clear();
+            foreach (var map in preset.MapExcludes) _mapEx.Add(map);
             _varSel.Clear();
             foreach (var variant in preset.Vars) _varSel.Add(variant);
+            _varEx.Clear();
+            foreach (var variant in preset.VarExcludes) _varEx.Add(variant);
             _regions.Clear();
             foreach (var region in preset.Regions) _regions.Add(region);
             _publicOnly.IsChecked = preset.PublicOnly;
@@ -1019,12 +1035,12 @@ namespace Hd2Qd.LobbyBrowser
             _missionButton.Content = _missions.Count == 0
                 ? Words.Get(_lang, "filter_mission_all")
                 : Words.F(_lang, "filter_mission_n", _missions.Count);
-            _mapButton.Content = _mapSel.Count == 0
+            _mapButton.Content = _mapSel.Count == 0 && _mapEx.Count == 0
                 ? Words.Get(_lang, "filter_map_all")
-                : Words.F(_lang, "filter_map_n", _mapSel.Count);
-            _variantButton.Content = _varSel.Count == 0
+                : Words.F(_lang, "filter_map_tri_n", _mapSel.Count, _mapEx.Count);
+            _variantButton.Content = _varSel.Count == 0 && _varEx.Count == 0
                 ? Words.Get(_lang, "filter_variant_all")
-                : Words.F(_lang, "filter_variant_n", _varSel.Count);
+                : Words.F(_lang, "filter_variant_tri_n", _varSel.Count, _varEx.Count);
             _regionButton.Content = _regions.Count == 0
                 ? Words.Get(_lang, "filter_region_all")
                 : Words.F(_lang, "filter_region_n", _regions.Count);
@@ -1081,8 +1097,14 @@ namespace Hd2Qd.LobbyBrowser
         internal static bool MatchesFront(HashSet<string> fronts, Room room) =>
             AllFronts(fronts) || (room.Front != null && fronts.Contains(room.Front));
         bool MatchesMission(Room room) => _missions.Count == 0 || _missions.Contains(room.MissionHash ?? "");
-        bool MatchesMap(Room room) => _mapSel.Count == 0 || room.MapTypes.Any(t => _mapSel.Contains(t));
-        bool MatchesVariant(Room room) => _varSel.Count == 0 || room.Variants.Any(v => _varSel.Contains(v));
+        internal static bool TriMatch<T>(IEnumerable<T> values, HashSet<T> include, HashSet<T> exclude)
+        {
+            if (values == null) return include.Count == 0;
+            if (values.Any(exclude.Contains)) return false;
+            return include.Count == 0 || values.Any(include.Contains);
+        }
+        bool MatchesMap(Room room) => TriMatch(room.MapTypes, _mapSel, _mapEx);
+        bool MatchesVariant(Room room) => TriMatch(room.Variants, _varSel, _varEx);
         bool MatchesRegion(Room room) => _regions.Count == 0 ||
             (!string.IsNullOrEmpty(room.Region) && _regions.Contains(room.Region.Trim().ToUpperInvariant()));
         bool MatchesDifficulty(Room room) => _difficulties.Count == 0 || _difficulties.Contains(room.Difficulty);

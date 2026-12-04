@@ -95,6 +95,10 @@ namespace Hd2Qd.Verify
                 ((System.Collections.IList)type.GetField("Regions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(one)).Add("EU");
                 type.GetField("Difficulty", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(one, 7);
                 type.GetField("SortDesc", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(one, true);
+                var mapExField = type.GetField("MapExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var varExField = type.GetField("VarExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (mapExField != null) ((System.Collections.IList)mapExField.GetValue(one)).Add(3);
+                if (varExField != null) ((System.Collections.IList)varExField.GetValue(one)).Add("jet");
                 list.Add(one);
 
                 var two = Activator.CreateInstance(type, true);
@@ -112,8 +116,15 @@ namespace Hd2Qd.Verify
                 var planets = first != null ? ((System.Collections.IList)type.GetField("Planets", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(first)).Count : -1;
                 var regionCount = first != null ? ((System.Collections.IList)type.GetField("Regions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(first)).Count : -1;
                 var sos = back != null && back.Count == 2 ? (bool)type.GetField("SosOnly", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(back[1]) : false;
+                var savedMapEx = first != null && mapExField != null
+                    ? ((System.Collections.IList)mapExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var savedVarEx = first != null && varExField != null
+                    ? ((System.Collections.IList)varExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var triPreset = savedMapEx.SequenceEqual(new object[] { 3 })
+                    && savedVarEx.SequenceEqual(new object[] { "jet" });
                 Check("presets round trip", saved == null && back != null && back.Count == 2 && name == "深夜刷样本"
-                    && difficulty == 7 && planets == 1 && regionCount == 2 && sos, "saved=" + (saved ?? "ok") + " count=" + (back == null ? -1 : back.Count));
+                    && difficulty == 7 && planets == 1 && regionCount == 2 && sos && triPreset,
+                    "saved=" + (saved ?? "ok") + " count=" + (back == null ? -1 : back.Count) + " tri=" + triPreset);
             }
             catch (Exception e)
             {
@@ -1044,7 +1055,24 @@ namespace Hd2Qd.Verify
                 };
                 var targets = (System.Collections.IEnumerable)forVariants.Invoke(null,
                     new object[] { effects, new List<string> { "VOTESNATCH" } });
-                Check("variant tick adds its planets to the scan", targets.Cast<int>().SequenceEqual(new[] { 7 }));
+                var triOpen = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false)?
+                    .GetMethod("TriMatch", BindingFlags.NonPublic | BindingFlags.Static);
+                bool Tri<T>(IEnumerable<T> values, HashSet<T> include, HashSet<T> exclude) =>
+                    triOpen != null && (bool)triOpen.MakeGenericMethod(typeof(T))
+                        .Invoke(null, new object[] { values, include, exclude });
+                var cases = new[]
+                {
+                    Tri(new[] { 1, 2 }, new HashSet<int> { 1 }, new HashSet<int> { 2 }),
+                    Tri(new[] { 1 }, new HashSet<int>(), new HashSet<int> { 1 }),
+                    Tri(new[] { 1 }, new HashSet<int> { 3 }, new HashSet<int>()),
+                    Tri(new[] { 1 }, new HashSet<int>(), new HashSet<int>()),
+                    Tri(new[] { "a" }, new HashSet<string>(), new HashSet<string> { "b" }),
+                    Tri(new[] { "b" }, new HashSet<string>(), new HashSet<string> { "b" }),
+                };
+                var tri = cases.SequenceEqual(new[] { false, false, false, true, true, false });
+                Check("variant tick adds its planets to the scan", targets.Cast<int>().SequenceEqual(new[] { 7 }) && tri,
+                    "planets=" + string.Join(",", targets.Cast<int>()) + " found=" + (triOpen != null) +
+                    " triMatch=" + string.Join(",", cases.Select(v => v ? "1" : "0")));
             }
             // The planet picker is a sector → planet tick menu, not a wall of sector chips.
             var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(dll), "..", "src"));
@@ -1076,6 +1104,13 @@ namespace Hd2Qd.Verify
                     !pageText.Contains("filters.Fronts.Add") &&
                     pageText.Contains("List<string> SelectedFronts()") &&
                     pageText.Contains("Live.Pick(fronts,"));
+                Check("tri-state map and variant rows",
+                    pageText.Contains("void PickMaps()") && pageText.Contains("void PickVariants()") &&
+                    pageText.Contains("triState: true") &&
+                    pageText.Contains("MatchesMap(r)") && pageText.Contains("MatchesVariant(r)") &&
+                    pageText.Contains("TriMatch(room.MapTypes, _mapSel, _mapEx)") &&
+                    pageText.Contains("TriMatch(room.Variants, _varSel, _varEx)") &&
+                    pageText.Contains("var variants = _varSel.ToList();"));
                 var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
                 var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
                 var uiText = File.ReadAllText(Path.Combine(root, "Ui.xaml"));
