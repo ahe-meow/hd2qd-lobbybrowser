@@ -14,7 +14,7 @@
   "hide_nosession": "Only lobbies that publish mission data (hide the rest)",
   "hide_full": "Hide lobbies that are full",
   "sos_only": "Only lobbies that called SOS",
-  "diff_any": "Difficulty",
+  "diff_any": "All difficulties",
   "diff_n": "Difficulty {0}",
   "filter_front_all": "Front",
   "filter_front_n": "Front: {0}",

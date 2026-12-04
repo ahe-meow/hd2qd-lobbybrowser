@@ -41,9 +41,28 @@ namespace Hd2Qd.LobbyBrowser
                 if (Matches(item, needle)) item.On = select || !item.On;
         }
 
+        /// <summary>One row can stand for "all": ticking it clears the others, and ticking any
+        /// other row clears it. Used by the difficulty menu, harmless where no key is named.</summary>
+        internal static void ApplyExclusive(List<Item> items, string exclusiveKey, Item clicked = null)
+        {
+            if (string.IsNullOrEmpty(exclusiveKey)) return;
+            var all = items.FirstOrDefault(i => i.Key == exclusiveKey);
+            if (all == null) return;
+            if (clicked != null && clicked.Key == exclusiveKey)
+            {
+                foreach (var item in items)
+                    if (item != all) item.On = false;
+            }
+            else if (clicked != null && clicked.On) all.On = false;
+            else if (all.On)
+                foreach (var item in items)
+                    if (item != all) item.On = false;
+            else if (items.Any(i => i != all && i.On)) all.On = false;
+        }
+
         internal static Popup Show(FrameworkElement anchor, string title, string hint,
             string clear, string all, string invert, string empty, List<Item> items, Action changed,
-            bool grouped = false)
+            bool grouped = false, string exclusiveKey = null, bool triState = false, string filterExclude = null)
         {
             var popup = Chrome.Below(anchor);
             var list = new StackPanel();
@@ -68,7 +87,7 @@ namespace Hd2Qd.LobbyBrowser
                     },
                     Margin = new Thickness(0, 0, 8, 0),
                 };
-                box.Click += (s, e) => { item.On = box.IsChecked == true; changed(); if (grouped) Paint(); };
+                box.Click += (s, e) => { item.On = box.IsChecked == true; ApplyExclusive(items, exclusiveKey, item); changed(); if (grouped || exclusiveKey != null) Paint(); };
                 row.Children.Add(box);
                 if (!string.IsNullOrEmpty(item.Note))
                 {

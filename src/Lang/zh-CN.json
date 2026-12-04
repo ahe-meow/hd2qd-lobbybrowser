@@ -14,7 +14,7 @@
   "hide_nosession": "只看有任务数据的房间（隐藏其余的）",
   "hide_full": "隐藏已满的房间",
   "sos_only": "只看发出 SOS 的房间",
-  "diff_any": "难度",
+  "diff_any": "所有难度",
   "diff_n": "难度 {0}",
   "filter_front_all": "战线",
   "filter_front_n": "战线：{0} 个",

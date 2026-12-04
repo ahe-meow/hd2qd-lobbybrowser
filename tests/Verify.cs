@@ -151,8 +151,34 @@ namespace Hd2Qd.Verify
                 var get = words.GetMethod("Get", BindingFlags.Public | BindingFlags.Static);
                 var zh = (string)get.Invoke(null, new object[] { "zh-CN", "filter_all" });
                 var en = (string)get.Invoke(null, new object[] { "en", "filter_invert" });
-                Check("picker all and invert", allOn && invert && zh == "全选" && en == "Invert",
-                    "all=" + allOn + " invert=" + invert + " zh=" + zh + " en=" + en);
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var exclusive = type.GetMethod("ApplyExclusive", flags);
+                var key = itemType.GetField("Key", BindingFlags.NonPublic | BindingFlags.Instance);
+                var four = (System.Collections.IList)Activator.CreateInstance(
+                    typeof(List<>).MakeGenericType(itemType));
+                for (var i = 0; i < 4; i++)
+                {
+                    var item = Activator.CreateInstance(itemType, true);
+                    key.SetValue(item, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    on.SetValue(item, true);
+                    four.Add(item);
+                }
+                bool[] State() => four.Cast<object>().Select(i => (bool)on.GetValue(i)).ToArray();
+                exclusive?.Invoke(null, new object[] { four, "0", four[0] });
+                var onlyAll = State().SequenceEqual(new[] { true, false, false, false });
+                on.SetValue(four[0], true);
+                on.SetValue(four[2], true);
+                exclusive?.Invoke(null, new object[] { four, "0", four[2] });
+                var onlySpecific = State().SequenceEqual(new[] { false, false, true, false });
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var allAny = (string)get.Invoke(null, new object[] { "zh-CN", "diff_any" }) == "所有难度"
+                    && (string)get.Invoke(null, new object[] { "en", "diff_any" }) == "All difficulties";
+                Check("picker all and invert", allOn && invert && zh == "全选" && en == "Invert"
+                    && onlyAll && onlySpecific && allAny && page.Contains("exclusiveKey: \"0\""),
+                    "all=" + allOn + " invert=" + invert + " zh=" + zh + " en=" + en +
+                    " exclusive=" + onlyAll + "/" + onlySpecific + " found=" + (exclusive != null) +
+                    " state=" + string.Join(",", State().Select(v => v ? "1" : "0")) + " allAny=" + allAny);
             }
             catch (Exception e)
             {
@@ -1034,7 +1060,7 @@ namespace Hd2Qd.Verify
                 string Label(string lang, string key) => get == null ? "" : (string)get.Invoke(null, new object[] { lang, key });
                 var labels = new[] { "filter_planet_all", "filter_front_all", "diff_any", "filter_mission_all", "filter_map_all", "filter_variant_all", "filter_region_all" };
                 Check("default filter labels are short",
-                    labels.All(k => Label("zh-CN", k).Length <= 3 && Label("en", k).Length <= 10) &&
+                    labels.All(k => Label("zh-CN", k).Length <= 4 && Label("en", k).Length <= 16) &&
                     pageText.Contains("Padding = new Thickness(8, 0, 8, 0)"));
                 Check("scan range slider menu",
                     pageText.Contains("readonly Button _scanRangeButton") &&

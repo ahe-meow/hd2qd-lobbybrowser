@@ -664,7 +664,7 @@ namespace Hd2Qd.LobbyBrowser
                     }
                     UpdateFilterLabels();
                     ShowRows();
-                });
+                }, exclusiveKey: "0");
             WatchPopup(_openPopup);
         }
 
