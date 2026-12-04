@@ -929,6 +929,50 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>The four row switches must filter the rows already on screen, not only the
+        /// next Steam scan, and the helper must apply the same rules before sending a batch.</summary>
+        static void CheckToggleRefilter(Assembly asm)
+        {
+            try
+            {
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
+                var fromJson = roomType?.GetMethod("FromJson", flags);
+                var matches = roomType?.GetMethod("MatchesToggles", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (fromJson == null || matches == null)
+                { Check("toggles re-filter current rows", false, "Room.MatchesToggles missing"); return; }
+                object Room(int privacy, bool session, int members, int limit, bool sos) => fromJson.Invoke(null,
+                    new object[] { new Dictionary<string, object>
+                    {
+                        ["privacy"] = privacy, ["session"] = session, ["members"] = members,
+                        ["limit"] = limit, ["sos"] = sos,
+                    } });
+                bool Yes(object room, bool publicOnly, bool hideNoSession, bool hideFull, bool sosOnly) =>
+                    (bool)matches.Invoke(room, new object[] { publicOnly, hideNoSession, hideFull, sosOnly });
+                var open = Room(0, true, 2, 4, true);
+                var friend = Room(1, true, 2, 4, true);
+                var noSession = Room(0, false, 2, 4, true);
+                var full = Room(0, true, 4, 4, true);
+                var noSos = Room(0, true, 2, 4, false);
+                var ok = Yes(open, true, true, true, true) && Yes(open, false, false, false, false)
+                    && !Yes(friend, true, false, false, false) && Yes(friend, false, false, false, false)
+                    && !Yes(noSession, false, true, false, false) && !Yes(full, false, false, true, false)
+                    && !Yes(noSos, false, false, false, true)
+                    && !Yes(Room(-1, true, 2, 4, true), true, false, false, false);
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var scanner = File.ReadAllText(Path.Combine(root, "Scanner.cs"));
+                var wired = page.Contains("MatchesToggles(")
+                    && page.Contains("toggle.Click += (s, e) => ShowRows();")
+                    && scanner.Contains("MatchesToggles(");
+                Check("toggles re-filter current rows", ok && wired, "match=" + ok + " wired=" + wired);
+            }
+            catch (Exception e)
+            {
+                Check("toggles re-filter current rows", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>The front filter is a pure set check: empty or all three means no filter, and
         /// a room with no front survives only when no subset is selected.</summary>
         static void CheckFrontFilterBehavior(Assembly asm)
@@ -1331,6 +1375,7 @@ namespace Hd2Qd.Verify
             CheckScanChooseCount(asm);
             CheckJoinLaunch(asm);
             CheckUpstreamCredit(asm);
+            CheckToggleRefilter(asm);
             CheckFrontFilterBehavior(asm);
             CheckTabAndUpstream(asm, path);
 

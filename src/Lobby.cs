@@ -90,6 +90,14 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>V28: the lobby this player is in, pinned to the top and tinted gold.</summary>
         public bool IsMine { get; set; }
 
+        /// <summary>The four row switches, shared by the helper before it sends a batch and by
+        /// the window when a switch changes: the same room must survive in both places.</summary>
+        internal bool MatchesToggles(bool publicOnly, bool hideNoSession, bool hideFull, bool sosOnly) =>
+            (!publicOnly || Privacy == 0) &&
+            (!hideNoSession || Session) &&
+            (!hideFull || Members < (Limit > 0 ? Limit : 4)) &&
+            (!sosOnly || Sos);
+
         /// <summary>The ping column's words: measured, or a dash when the region is unknown.</summary>
         internal void ShowPing() => PingText = !Ping.HasValue ? "—"
             : (PingEstimated ? "≈ " : "") + Ping.Value + " ms";

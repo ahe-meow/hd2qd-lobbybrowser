@@ -365,12 +365,17 @@ namespace Hd2Qd.LobbyBrowser
         static Border Rule() => Chrome.Rule();
 
         /// <summary>A switch: a short word on the row, the whole sentence in its tip.</summary>
-        ToggleButton Toggle(string lang, string key, string tip, bool on) => new ToggleButton
+        ToggleButton Toggle(string lang, string key, string tip, bool on)
         {
-            Content = Words.Get(lang, key), IsChecked = on, Style = Theme.S("ToggleChip"),
-            ToolTip = Words.Get(lang, tip), FontSize = 12,
-            Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-        };
+            var toggle = new ToggleButton
+            {
+                Content = Words.Get(lang, key), IsChecked = on, Style = Theme.S("ToggleChip"),
+                ToolTip = Words.Get(lang, tip), FontSize = 12,
+                Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+            };
+            toggle.Click += (s, e) => ShowRows();
+            return toggle;
+        }
 
         /// <summary>The table's words, over the same columns as the rows, in the manager's label
         /// style: 12, semi-bold, muted; a column that sorts says so under the pointer, and the one
@@ -1123,7 +1128,9 @@ namespace Hd2Qd.LobbyBrowser
         /// running the count becomes "found so far" and leaves the progress bar untouched.</summary>
         void ShowRows(bool incremental = false)
         {
-            var rooms = _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)).ToList();
+            var rooms = _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)
+                && r.MatchesToggles(_publicOnly.IsChecked == true, _hideNoSession.IsChecked == true,
+                    _hideFull.IsChecked == true, _sosOnly.IsChecked == true)).ToList();
             rooms.Sort(Compare);
             // V28: the room you joined stays at the top even after a refresh, and even when a
             // filter would otherwise hide it — the cached room is used when it is not in the list.

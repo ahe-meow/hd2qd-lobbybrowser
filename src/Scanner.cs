@@ -89,9 +89,7 @@ namespace Hd2Qd.LobbyBrowser
 
         static bool Match(Room r, Filters f)
         {
-            if (f.HideNoSession && !r.Session) return false;
-            if (f.HideFull && r.Members >= (r.Limit > 0 ? r.Limit : 4)) return false;
-            if (f.SosOnly && !r.Sos) return false;
+            if (!r.MatchesToggles(f.PublicOnly, f.HideNoSession, f.HideFull, f.SosOnly)) return false;
             if (f.Fronts.Count > 0 && (r.Front == null || !f.Fronts.Contains(r.Front))) return false;
             return true;
         }

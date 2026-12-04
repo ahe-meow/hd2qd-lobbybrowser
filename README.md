@@ -51,7 +51,8 @@ A background timer keeps those counts fresh, so the menu is right even before a 
 The filter row is one line of two groups with a hairline between them: the menus (Planet, Front,
 Scan, Difficulty, Mission, Map, Variant, Region, Presets) and the four toggle buttons (Public,
 Session, Not full, SOS) — each a short word with the whole sentence in its tip — with a yellow
-**Refresh** docked at the far right. The **Front** menu lists the three races with the room count
+**Refresh** docked at the far right. The four switches re-filter the rooms already listed as soon
+as they change; they still apply to the next scan. The **Front** menu lists the three races with the room count
 of the current results; ticking one narrows the visible rows at once and also decides which
 fronts the next scan covers. A **planet** picked in the picker (search; **Select all** /
 **Invert** for the rows the search shows) makes the scan ask Steam for exactly those planets.
