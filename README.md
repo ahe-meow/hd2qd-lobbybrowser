@@ -52,12 +52,14 @@ The filter row is one line of two groups with a hairline between them: the menus
 Scan, Difficulty, Mission, Map, Variant, Region, Presets) and the four toggle buttons (Public,
 Session, Not full, SOS) — each a short word with the whole sentence in its tip — with a yellow
 **Refresh** docked at the far right. The **Front** menu lists the three races with the room count
-of the current results; ticking one narrows the visible rows at once and never starts a scan. A
-**planet** picked in the picker (search; **Select all** / **Invert** for the rows the search shows)
-makes the scan ask Steam for exactly those planets. With none picked, the **Scan** slider chooses
-how many busiest planets of each front to ask for (3–10, default 5) and shows a rough scan time as
-it moves; only when the planet table is unavailable does the scan fall back to one worldwide
-answer. **Mission**, **Map**, **Variant** and **Region** filters narrow the results already in hand,
+of the current results; ticking one narrows the visible rows at once and also decides which
+fronts the next scan covers. A **planet** picked in the picker (search; **Select all** /
+**Invert** for the rows the search shows) makes the scan ask Steam for exactly those planets.
+With none picked, the **Total scan** slider asks for five to fifteen planets per selected
+front (15–45 with all three; default five per front) and shows a rough scan time as it moves;
+the total is split across the selected fronts, with any spare planets going to Terminids
+before Automatons before Illuminate. Only when the planet table is unavailable does the scan
+fall back to one worldwide answer. **Mission**, **Map**, **Variant** and **Region** filters narrow the results already in hand,
 so they cost no scan.
 **Presets** keep a set of all of that under a name (planets, fronts, difficulty, the switches,
 the missions, the regions, the sort) and put it back with one click; they live in

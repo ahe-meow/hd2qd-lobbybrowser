@@ -1021,7 +1021,8 @@ namespace Hd2Qd.Verify
                     pageText.Contains("MatchesFront(_fronts, r)") &&
                     pageText.Contains("internal static bool AllFronts(HashSet<string> fronts)") &&
                     !pageText.Contains("filters.Fronts.Add") &&
-                    pageText.Contains("Live.Pick(new List<string> { \"Terminids\", \"Automatons\", \"Illuminate\" }"));
+                    pageText.Contains("List<string> SelectedFronts()") &&
+                    pageText.Contains("Live.Pick(fronts,"));
                 var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
                 var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
                 var uiText = File.ReadAllText(Path.Combine(root, "Ui.xaml"));
@@ -1038,12 +1039,18 @@ namespace Hd2Qd.Verify
                 Check("scan range slider menu",
                     pageText.Contains("readonly Button _scanRangeButton") &&
                     pageText.Contains("void PickScanRange()") &&
-                    pageText.Contains("new Slider") && pageText.Contains("Minimum = 3") &&
-                    pageText.Contains("Maximum = 10") && pageText.Contains("IsSnapToTickEnabled = true") &&
-                    pageText.Contains("ValueChanged +=") && pageText.Contains("ScanSettings.Save") &&
+                    pageText.Contains("new Slider") && pageText.Contains("Minimum = 5 *") &&
+                    pageText.Contains("Maximum = 15 *") && pageText.Contains("IsSnapToTickEnabled = true") &&
+                    pageText.Contains("ValueChanged +=") && pageText.Contains("ScanSettings.Save(_home, _scanTotal") &&
+                    pageText.Contains("_scanTotal = ScanSettings.Load(_home") &&
+                    pageText.Contains("List<string> SelectedFronts()") &&
+                    pageText.Contains("SelectedFronts()") &&
+                    !pageText.Contains("Minimum = 3") && !pageText.Contains("Maximum = 10") &&
+                    !pageText.Contains("Live.Pick(new List<string> { \"Terminids\", \"Automatons\", \"Illuminate\" }") &&
                     pageText.Contains("ScanSettings.EstimateSeconds") &&
                     System.Text.RegularExpressions.Regex.IsMatch(pageText, @"BuildHeader\(\);\s*UpdateFilterLabels\(\);\s*_showHint = true;") &&
                     uiText.Contains("x:Key=\"Range\" TargetType=\"Slider\"") &&
+                    Label("zh-CN", "scan_range") == "总计扫描" && Label("en", "scan_range") == "Total scan" &&
                     new[] { "scan_range", "scan_per_front", "scan_estimate", "scan_tip" }
                         .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")));
                 Check("switches are toggle buttons",
