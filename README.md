@@ -59,8 +59,10 @@ fronts the next scan covers. A **planet** picked in the picker (search; **Select
 With none picked, the **Total scan** slider asks for five to fifteen planets per selected
 front (15–45 with all three; default five per front) and shows a rough scan time as it moves;
 the total is split across the selected fronts, with any spare planets going to Terminids
-before Automatons before Illuminate. Only when the planet table is unavailable does the scan
-fall back to one worldwide answer. **Mission**, **Map**, **Variant** and **Region** filters narrow the results already in hand,
+before Automatons before Illuminate. A variant filter still adds the planets carrying it; the
+**Total scan** button then shows `(+N variants)` and the status names those extra planets, so the
+number actually queried is never a mystery. Only when the planet table is unavailable does the
+scan fall back to one worldwide answer. **Mission**, **Map**, **Variant** and **Region** filters narrow the results already in hand,
 so they cost no scan.
 **Presets** keep a set of all of that under a name (planets, fronts, difficulty, the switches,
 the missions, the regions, the sort) and put it back with one click; they live in

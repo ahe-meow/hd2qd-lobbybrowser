@@ -1200,6 +1200,14 @@ namespace Hd2Qd.Verify
                     Label("zh-CN", "scan_range") == "总计扫描" && Label("en", "scan_range") == "Total scan" &&
                     new[] { "scan_range", "scan_per_front", "scan_estimate", "scan_tip" }
                         .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")));
+                Check("variant planets are shown explicitly",
+                    Label("zh-CN", "scan_variant_n") == "（+{0} 变种）" &&
+                    Label("en", "scan_variant_n") == " (+{0} variants)" &&
+                    Label("zh-CN", "found_variant") == "{1} 个星球上共 {0} 个房间（含 {2} 颗变种星球）。" &&
+                    Label("en", "found_variant") == "{0} lobbies on {1} planets ({2} from the variant filter)." &&
+                    pageText.Contains("_variantExtra") && pageText.Contains("scan_variant_n") &&
+                    pageText.Contains("found_variant"),
+                    "zh=" + Label("zh-CN", "scan_variant_n") + " en=" + Label("en", "found_variant"));
                 Check("switches are toggle buttons",
                     pageText.Contains("new ToggleButton") && pageText.Contains("Theme.S(\"ToggleChip\")") &&
                     uiText.Contains("x:Key=\"ToggleChip\" TargetType=\"ToggleButton\"") &&

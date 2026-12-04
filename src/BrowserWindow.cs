@@ -190,6 +190,7 @@ namespace Hd2Qd.LobbyBrowser
 
         LobbyShell _shell;
         int _scannedPlanets;
+        int _variantExtra;                       // variant planets added beyond the slider total
 
         internal LobbyPage(string lang, Dictionary<string, object> host, LobbyShell shell)
         {
@@ -580,7 +581,8 @@ namespace Hd2Qd.LobbyBrowser
                 _scanTotal = (int)slider.Value;
                 value.Text = Words.F(_lang, "scan_per_front", _scanTotal);
                 estimate.Text = Words.F(_lang, "scan_estimate", ScanSettings.EstimateSeconds(_scanTotal));
-                _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + _scanTotal.ToString(CultureInfo.InvariantCulture);
+                _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + _scanTotal.ToString(CultureInfo.InvariantCulture)
+                    + (_variantExtra > 0 ? Words.F(_lang, "scan_variant_n", _variantExtra) : "");
                 ScanSettings.Save(_home, _scanTotal, lines);
             };
             slider.Value = _scanTotal;
@@ -1036,7 +1038,8 @@ namespace Hd2Qd.LobbyBrowser
             _frontButton.Content = AllFronts(_fronts)
                 ? Words.Get(_lang, "filter_front_all")
                 : Words.F(_lang, "filter_front_n", _fronts.Count);
-            _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + _scanTotal.ToString(CultureInfo.InvariantCulture);
+            _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + _scanTotal.ToString(CultureInfo.InvariantCulture)
+                + (_variantExtra > 0 ? Words.F(_lang, "scan_variant_n", _variantExtra) : "");
             _missionButton.Content = _missions.Count == 0
                 ? Words.Get(_lang, "filter_mission_all")
                 : Words.F(_lang, "filter_mission_n", _missions.Count);
@@ -1173,7 +1176,9 @@ namespace Hd2Qd.LobbyBrowser
         {
             var text = _scannedPlanets == 0
                 ? Words.F(_lang, "found_world_ok", count)
-                : Words.F(_lang, "found", count, _scannedPlanets);
+                : _variantExtra > 0
+                    ? Words.F(_lang, "found_variant", count, _scannedPlanets, _variantExtra)
+                    : Words.F(_lang, "found", count, _scannedPlanets);
             SetStatus(_note == null ? text : text + " · " + _note);
         }
 
@@ -1373,6 +1378,7 @@ namespace Hd2Qd.LobbyBrowser
             SetProgress("steam", 0, 0, null, lang);
             _showHint = false;
             _empty.Visibility = Visibility.Collapsed;
+            _variantExtra = 0;
             var filters = Read();
             var fronts = SelectedFronts();
             var difficulty = _difficulties.Count > 0 ? 1 : _difficultyValue;
@@ -1386,11 +1392,18 @@ namespace Hd2Qd.LobbyBrowser
                     var targets = Live.Pick(fronts, difficulty, _home, lang, _scanTotal, out note);
                     filters.Planets.AddRange(targets);
                 }
+                var basePlanets = filters.Planets.Distinct().Take(45).ToList();
                 // A variant lives on planets, not in lobby data, so its planets are named even
                 // when they are not among the busiest ones picked above.
                 filters.Planets.AddRange(War.PlanetsFor(War.Effects(_home), variants));
                 var planets = filters.Planets.Distinct().Take(45).ToList();
-                dispatcher.BeginInvoke((Action)(() => SetProgress("steam", 0, 0, planets, lang)));
+                var extra = Math.Max(0, planets.Count - basePlanets.Count);
+                dispatcher.BeginInvoke((Action)(() =>
+                {
+                    _variantExtra = extra;
+                    UpdateFilterLabels();
+                    SetProgress("steam", 0, 0, planets, lang);
+                }));
                 var result = Helper.Scan(_home, filters, lang,
                     stage => dispatcher.BeginInvoke((Action)(() => SetProgress(stage, 0, 0, planets, lang))),
                     (done, total) => dispatcher.BeginInvoke((Action)(() => AdvanceProgress("scan", done, total, planets, lang))),
