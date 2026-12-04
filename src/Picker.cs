@@ -45,15 +45,7 @@ namespace Hd2Qd.LobbyBrowser
             string clear, string all, string invert, string empty, List<Item> items, Action changed,
             bool grouped = false)
         {
-            var popup = new Popup
-            {
-                PlacementTarget = anchor,
-                Placement = PlacementMode.Bottom,
-                VerticalOffset = 6,
-                StaysOpen = false,
-                AllowsTransparency = true,
-                PopupAnimation = PopupAnimation.None,
-            };
+            var popup = Chrome.Below(anchor);
             var list = new StackPanel();
             var search = new TextBox { Style = Theme.S("Input"), Tag = hint, Margin = new Thickness(0, 10, 0, 8) };
             var chips = new StackPanel { Orientation = Orientation.Horizontal };
@@ -206,13 +198,7 @@ namespace Hd2Qd.LobbyBrowser
             var head = new DockPanel();
             void AddAction(string label, Action act)
             {
-                var button = new Button
-                {
-                    Content = label, Style = Theme.S("Ghost"), MinHeight = 26,
-                    Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(4, 0, 0, 0),
-                    FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
-                };
-                button.Click += (s, e) => { act(); SyncChips(); changed(); Paint(); };
+                var button = Chrome.Action(label, () => { act(); SyncChips(); changed(); Paint(); });
                 DockPanel.SetDock(button, Dock.Right);
                 head.Children.Add(button);
             }
@@ -220,7 +206,7 @@ namespace Hd2Qd.LobbyBrowser
             AddAction(clear, () => { foreach (var item in items) item.On = false; });
             AddAction(invert, () => Choose(items, (search.Text ?? "").Trim(), false));
             AddAction(all, () => Choose(items, (search.Text ?? "").Trim(), true));
-            head.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(Chrome.Title(title));
 
             var body = new StackPanel { Width = 330 };
             body.Children.Add(head);

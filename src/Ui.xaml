@@ -105,10 +105,16 @@
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="Background" Value="{StaticResource Grid}"/>
             </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Blue}"/>
+            </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="b" Property="Background" Value="{StaticResource Yellow}"/>
               <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Yellow}"/>
               <Setter Property="Foreground" Value="{StaticResource TapeInk}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -135,10 +141,16 @@
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="Background" Value="{StaticResource Grid}"/>
             </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Blue}"/>
+            </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="b" Property="Background" Value="{StaticResource Yellow}"/>
               <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Yellow}"/>
               <Setter Property="Foreground" Value="{StaticResource TapeInk}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -209,10 +221,16 @@
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Ink}"/>
             </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Blue}"/>
+            </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="b" Property="Background" Value="{StaticResource Yellow}"/>
               <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Yellow}"/>
               <Setter TargetName="mark" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -293,6 +311,9 @@
               </MultiTrigger.Conditions>
               <Setter TargetName="ph" Property="Visibility" Value="Visible"/>
             </MultiTrigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Muted}"/>
+            </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Blue}"/>
             </Trigger>

@@ -35,6 +35,7 @@
        assembly's -->
   <ItemGroup>
     <Compile Include="BrowserWindow.cs" />
+    <Compile Include="Chrome.cs" />
     <Compile Include="Helper.cs" />
     <Compile Include="Live.cs" />
     <Compile Include="Language.cs" />

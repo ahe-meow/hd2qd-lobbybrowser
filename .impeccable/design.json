@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T00:00:00Z",
+  "title": "Design System: HD2QD Lobby Browser",
+  "extensions": {
+    "colorMeta": {
+      "ground-900": { "role": "neutral", "displayName": "Ground 900", "canonical": "#0C0E11", "tonalRamp": ["#050607", "#0C0E11", "#14171B", "#1C2025", "#252A30", "#30363E", "#3D444E", "#4C5561"] },
+      "ground-700": { "role": "neutral", "displayName": "Ground 700", "canonical": "#1A1D21", "tonalRamp": ["#0C0E11", "#14171B", "#1A1D21", "#24282D", "#2F343A", "#3B4148", "#49515A", "#5A636E"] },
+      "grid": { "role": "neutral", "displayName": "Grid", "canonical": "#30353C", "tonalRamp": ["#181B1F", "#20242A", "#282D33", "#30353C", "#3C424A", "#49505A", "#59616C", "#6B7480"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#F2EFE4", "tonalRamp": ["#3A3934", "#55534B", "#706D63", "#8E8A7E", "#ACA79A", "#C9C4B8", "#DEDAD1", "#F2EFE4"] },
+      "muted": { "role": "neutral", "displayName": "Muted", "canonical": "#A9A596", "tonalRamp": ["#413F38", "#5A574D", "#736F62", "#8C8879", "#A9A596", "#C2BEB0", "#D8D4C8", "#EBE8DE"] },
+      "caution-tape": { "role": "primary", "displayName": "Caution Tape Yellow", "canonical": "#FFD23F", "tonalRamp": ["#3A2F09", "#5C4B0D", "#806B12", "#A8891A", "#D0AB28", "#FFD23F", "#FFE07A", "#FFF0B8"] },
+      "tape-ink": { "role": "neutral", "displayName": "Tape Ink", "canonical": "#14120A", "tonalRamp": ["#080704", "#0D0B06", "#14120A", "#1D1A10", "#282318", "#35301F", "#453F29", "#575037"] },
+      "focus-blue": { "role": "neutral", "displayName": "Focus Blue", "canonical": "#5AAAFF", "tonalRamp": ["#10283E", "#183C5A", "#215174", "#2C6C95", "#3E89B8", "#5AAAFF", "#8CC5FF", "#C0E1FF"] }
+    },
+    "typographyMeta": {
+      "title": { "displayName": "Title", "purpose": "Popup and card headings." },
+      "body": { "displayName": "Body", "purpose": "Buttons, chips, ticks and primary table text." },
+      "label": { "displayName": "Label", "purpose": "Column headers, switches and small card actions." },
+      "note": { "displayName": "Note", "purpose": "Status, progress detail, counts, body copy and empty states." }
+    },
+    "shadows": [
+      { "name": "primary-glow", "value": "0 0 14px rgba(255,210,63,0.35)", "purpose": "The only shadow in the system, reserved for the primary action." }
+    ],
+    "motion": [
+      { "name": "progress-settle", "value": "280ms cubic-bezier(0.215, 0.61, 0.355, 1)", "purpose": "Determinate progress eases toward its real target." },
+      { "name": "packet-flow", "value": "2400ms ease-in-out infinite", "purpose": "Indeterminate progress enters at the left and exits at the right, never bouncing." }
+    ],
+    "breakpoints": [
+      { "name": "minimum-window", "value": "1120px" },
+      { "name": "shipped-window", "value": "1300px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action on a surface: Refresh or Join.",
+      "html": "<button class=\"ds-btn-primary\">加入</button>",
+      "css": ".ds-btn-primary { background: #FFD23F; color: #14120A; font: 600 14px Bahnschrift, 'Microsoft YaHei UI', sans-serif; border: 0; border-radius: 0; padding: 0 20px; min-height: 40px; cursor: pointer; box-shadow: 0 0 14px rgba(255,210,63,0.35); } .ds-btn-primary:hover { background: #F2EFE4; } .ds-btn-primary:focus-visible { outline: 2px solid #5AAAFF; outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.4; cursor: default; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Filter menus and secondary actions: transparent with a hairline border.",
+      "html": "<button class=\"ds-btn-ghost\">星球</button>",
+      "css": ".ds-btn-ghost { background: transparent; color: #F2EFE4; font: 600 14px Bahnschrift, 'Microsoft YaHei UI', sans-serif; border: 1px solid #30353C; border-radius: 0; padding: 0 8px; min-height: 34px; cursor: pointer; } .ds-btn-ghost:hover { color: #FFD23F; border-color: #A9A596; } .ds-btn-ghost:focus-visible { border-color: #5AAAFF; outline: none; } .ds-btn-ghost:disabled { opacity: 0.4; cursor: default; }"
+    },
+    {
+      "name": "Small Action",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Card-local actions such as Load and Delete on a preset row.",
+      "html": "<button class=\"ds-action\">载入</button>",
+      "css": ".ds-action { background: transparent; color: #F2EFE4; font: 600 12px Bahnschrift, 'Microsoft YaHei UI', sans-serif; border: 1px solid #30353C; border-radius: 0; padding: 0 8px; min-height: 26px; margin-left: 4px; cursor: pointer; } .ds-action:hover { color: #FFD23F; border-color: #A9A596; } .ds-action:focus-visible { border-color: #5AAAFF; outline: none; } .ds-action:disabled { opacity: 0.4; cursor: default; }"
+    },
+    {
+      "name": "Toggle Chip",
+      "kind": "chip",
+      "refersTo": "chip-toggle-selected",
+      "description": "A row switch or sector chip; selected is tape yellow with dark ink.",
+      "html": "<button class=\"ds-chip ds-chip-on\" aria-pressed=\"true\">公开房</button>",
+      "css": ".ds-chip { background: transparent; color: #F2EFE4; font: 600 14px Bahnschrift, 'Microsoft YaHei UI', sans-serif; border: 1px solid #30353C; border-radius: 0; padding: 0 8px; min-height: 34px; cursor: pointer; } .ds-chip:hover { background: #30353C; } .ds-chip:focus-visible { border-color: #5AAAFF; outline: none; } .ds-chip-on { background: #FFD23F; border-color: #FFD23F; color: #14120A; } .ds-chip:disabled { opacity: 0.4; cursor: default; }"
+    },
+    {
+      "name": "Tick",
+      "kind": "chip",
+      "refersTo": "tick",
+      "description": "One row of a picker; the mark is drawn, not a font glyph.",
+      "html": "<label class=\"ds-tick\"><input type=\"checkbox\" checked><span class=\"ds-tick-box\"></span><span class=\"ds-tick-text\">城市</span></label>",
+      "css": ".ds-tick { display: inline-flex; align-items: center; gap: 12px; color: #F2EFE4; font: 400 14px Bahnschrift, 'Microsoft YaHei UI', sans-serif; cursor: pointer; } .ds-tick input { position: absolute; opacity: 0; } .ds-tick-box { width: 20px; height: 20px; background: #0C0E11; border: 1px solid #30353C; display: inline-block; position: relative; } .ds-tick-box::after { content: ''; position: absolute; left: 5px; top: 3px; width: 7px; height: 11px; border-right: 2px solid #14120A; border-bottom: 2px solid #14120A; transform: rotate(45deg); opacity: 0; } .ds-tick input:checked + .ds-tick-box { background: #FFD23F; border-color: #FFD23F; } .ds-tick input:checked + .ds-tick-box::after { opacity: 1; } .ds-tick input:focus-visible + .ds-tick-box { border-color: #5AAAFF; } .ds-tick input:disabled ~ * { opacity: 0.4; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "The search line of a picker, with the hint inside while empty.",
+      "html": "<input class=\"ds-search\" placeholder=\"搜索…\">",
+      "css": ".ds-search { background: #1A1D21; color: #F2EFE4; caret-color: #F2EFE4; border: 1px solid #30353C; border-radius: 0; padding: 0 10px; min-height: 34px; font: 400 14px Bahnschrift, 'Microsoft YaHei UI', sans-serif; } .ds-search::placeholder { color: #A9A596; } .ds-search:hover { border-color: #A9A596; } .ds-search:focus { border-color: #5AAAFF; outline: none; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The table, a popup or the presets list: one ground up, one hairline round it.",
+      "html": "<div class=\"ds-card\">内容</div>",
+      "css": ".ds-card { background: #1A1D21; color: #F2EFE4; border: 1px solid #30353C; border-radius: 0; padding: 14px; }"
+    },
+    {
+      "name": "Hairline",
+      "kind": "custom",
+      "refersTo": "grid",
+      "description": "The only divider: one pixel of Grid, vertical between filter groups or horizontal under a heading.",
+      "html": "<span class=\"ds-rule\"></span>",
+      "css": ".ds-rule { display: inline-block; width: 1px; height: 18px; background: #30353C; vertical-align: middle; margin: 0 12px 0 8px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "战术台账 / Tactical Ledger",
+    "overview": "The browser is a ledger left open on the desk: dense, flat, and readable at a glance. It does not perform for the player; it presents the facts needed to pick a lobby and get out of the way of the one action that matters. Every surface is drawn from the HD2QD manager's own vocabulary — the same dark grounds, the same grid hairlines, the same tape-yellow signal — so a tab of the manager never reads as a foreign window pasted on top. Density is deliberate. The filter row is one line, the table is one card, and the bottom bar holds a status stack and a single primary action. Space is spent on separating groups, not on decorating them: 8px between controls, 12–16px between groups, 18–20px around the content. Typography carries hierarchy through size and weight, never through color tricks. Caution Tape Yellow marks what is active or actionable; everything else stays in the neutral ramp. This is an Operate surface inside a native desktop host. Native affordances, keyboard focus, and the manager's theme win over expression. Every rule below is binding for later UI changes: a new control should look as if the manager had shipped it.",
+    "keyCharacteristics": [
+      "Two flat grounds, one hairline colour, one signal colour, zero radii.",
+      "One primary action per surface, always at the right edge.",
+      "Compact labels with full-sentence tooltips; counts and estimates are data, not decoration.",
+      "Popups are the same card as the table, not a new visual world.",
+      "Focus and hover use the same tokens everywhere, including chips and ticks."
+    ],
+    "rules": [
+      { "name": "The One Signal Rule", "body": "Caution Tape Yellow means \"this is active or this is the action.\" Never use it for a heading, a static label, or a decorative band.", "section": "colors" },
+      { "name": "The Two-Ground Rule", "body": "Only Ground 900 and Ground 700 exist as surfaces. Depth comes from the hairline, not from a third fill.", "section": "colors" },
+      { "name": "The Ink-on-Tape Rule", "body": "Text on Caution Tape Yellow is always Tape Ink (#14120A). Ink on yellow is unreadable and is not a variant.", "section": "colors" },
+      { "name": "The Four-Role Rule", "body": "No UI change introduces a new font size for an existing role. If text does not fit one of the four roles, shorten the copy or add a tooltip instead of shrinking it.", "section": "typography" },
+      { "name": "The Ellipsis Rule", "body": "Any fixed-width text that can grow uses CharacterEllipsis and carries a ToolTip with the full value. Truncation without recovery is a defect.", "section": "typography" },
+      { "name": "The Flat-by-Default Rule", "body": "A new surface gets a hairline, not a shadow. If it needs a shadow to be understood, the hierarchy is wrong.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do reuse Theme.Card, Chrome.Popup, Chrome.Action, Chrome.Rule, Chrome.Title, and Chrome.Note before writing a new control.",
+      "Do add a repeated visual pattern to Ui.xaml or Chrome.cs on its second use, and migrate every existing instance in the same change.",
+      "Do keep every control inside the four type roles and the eight colour tokens above.",
+      "Do give every interactive control hover, focus, disabled, and (when it loads) busy states.",
+      "Do keep the first filter line to one row and the bottom bar's 18px frame intact at every window size.",
+      "Do verify a UI change with a rendered capture at the shipped window size and with the manager's resources present, not only with the fallback styles."
+    ],
+    "donts": [
+      "Don't paint Ground 900 on the content root — the manager already paints it, and a second layer reads as a black hole beside the margin.",
+      "Don't introduce a radius, a card shadow, a third surface colour, or a second accent.",
+      "Don't use Caution Tape Yellow as decoration or Ink text on it.",
+      "Don't hide a user action in a right-click menu, a configuration file, or a hidden command; if it is a feature, give it a visible control.",
+      "Don't truncate text without CharacterEllipsis and a ToolTip, or let a floating layer sit behind the bottom bar.",
+      "Don't add animation that does not describe state; determinate motion eases toward its target and indeterminate motion enters and exits the edges."
+    ]
+  }
+}

@@ -65,23 +65,9 @@ namespace Hd2Qd.LobbyBrowser
                 });
             }
 
-            return new Border
-            {
-                Background = Theme.B("Ground700"), BorderBrush = Theme.B("Grid"), BorderThickness = new Thickness(1),
-                Padding = new Thickness(10), Child = body,
-            };
+            return Theme.Card(body, 10);
         }
 
-        static Button Small(string lang, string key, Action click)
-        {
-            var button = new Button
-            {
-                Content = Words.Get(lang, key), Style = Theme.S("Ghost"), MinHeight = 26, MinWidth = 50,
-                Padding = new Thickness(8, 0, 8, 0), FontSize = 11, Margin = new Thickness(4, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            button.Click += (s, e) => click();
-            return button;
-        }
+        static Button Small(string lang, string key, Action click) => Chrome.Action(Words.Get(lang, key), click, 50);
     }
 }

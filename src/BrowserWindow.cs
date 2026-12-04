@@ -220,7 +220,7 @@ namespace Hd2Qd.LobbyBrowser
             _ageTimer.Tick += (s, e) => { foreach (var room in _rooms) room.RefreshAge(); };
             _ageTimer.Start();
             _home = host != null && host.TryGetValue("home", out var home) ? home as string : null;
-            _scanPerFront = ScanSettings.Load(_home);
+            _scanPerFront = ScanSettings.Load(_home, 3);
             _foot = host != null && host.TryGetValue("foot", out var foot) ? foot as Action<string, string> : null;
             _askText = host != null && host.TryGetValue("ask_text", out var ask) ? ask as Func<string, string, string, string> : null;
 
@@ -360,11 +360,7 @@ namespace Hd2Qd.LobbyBrowser
 
         /// <summary>A hairline between two groups of the filter row: the manager's grid colour,
         /// as tall as a button's words.</summary>
-        static Border Rule() => new Border
-        {
-            Width = 1, Height = 18, Background = Theme.B("Grid"),
-            Margin = new Thickness(8, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center,
-        };
+        static Border Rule() => Chrome.Rule();
 
         /// <summary>A switch: a short word on the row, the whole sentence in its tip.</summary>
         ToggleButton Toggle(string lang, string key, string tip, bool on) => new ToggleButton
@@ -554,11 +550,7 @@ namespace Hd2Qd.LobbyBrowser
         void PickScanRange()
         {
             CloseFloats();
-            var popup = new Popup
-            {
-                PlacementTarget = _scanRangeButton, Placement = PlacementMode.Bottom, VerticalOffset = 6,
-                StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
-            };
+            var popup = Chrome.Below(_scanRangeButton);
             var value = new TextBlock
             {
                 FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Theme.B("Ink"),
@@ -579,14 +571,14 @@ namespace Hd2Qd.LobbyBrowser
                 value.Text = Words.F(_lang, "scan_per_front", _scanPerFront);
                 estimate.Text = Words.F(_lang, "scan_estimate", ScanSettings.EstimateSeconds(_scanPerFront));
                 _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + Words.F(_lang, "scan_per_front", _scanPerFront);
-                ScanSettings.Save(_home, _scanPerFront);
+                ScanSettings.Save(_home, _scanPerFront, 3);
             };
             slider.Value = _scanPerFront;
             var body = new StackPanel
             {
                 Children =
                 {
-                    Theme.Words(Words.Get(_lang, "scan_range"), 13, Theme.B("Muted"), true),
+                    Chrome.Title(Words.Get(_lang, "scan_range")),
                     slider, value, estimate,
                 },
             };
@@ -888,11 +880,7 @@ namespace Hd2Qd.LobbyBrowser
         void PickPresets()
         {
             CloseFloats();
-            var popup = new Popup
-            {
-                PlacementTarget = _presetButton, Placement = PlacementMode.Bottom, VerticalOffset = 6,
-                StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
-            };
+            var popup = Chrome.Below(_presetButton);
             void Paint()
             {
                 var presets = Presets.Load(_home);
