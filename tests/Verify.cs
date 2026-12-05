@@ -1092,9 +1092,13 @@ namespace Hd2Qd.Verify
             {
                 var template = rowXaml != null && parse != null
                     ? parse.MakeGenericMethod(typeof(DataTemplate)).Invoke(null, new object[] { rowXaml }) : null;
+                var containerXaml = page?.GetProperty("Container", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) as string;
+                var mineWash = containerXaml != null && containerXaml.Contains("{Binding IsMine}")
+                    && containerXaml.Contains("$YellowWash$") && !containerXaml.Contains("#33C8A13A");
                 Check("lobby row binds planet and front detail lines", template is DataTemplate &&
                     rowXaml.Contains("{Binding SubText}") && rowXaml.Contains("{Binding VariantText}") &&
-                    room.GetProperty("VariantText") != null);
+                    room.GetProperty("VariantText") != null && mineWash,
+                    "wash=" + mineWash);
             }
             catch (Exception e)
             {

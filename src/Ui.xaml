@@ -15,7 +15,7 @@
   <SolidColorBrush x:Key="Yellow" Color="#FFD23F"/>
   <SolidColorBrush x:Key="Blue" Color="#5AAAFF"/>
   <SolidColorBrush x:Key="TapeInk" Color="#14120A"/>
-  <SolidColorBrush x:Key="Band" Color="#0FFFFFFF"/>
+  <SolidColorBrush x:Key="YellowWash" Color="#1FFFD23F"/>
 
   <FontFamily x:Key="Ui">Bahnschrift, Microsoft YaHei UI</FontFamily>
   <FontFamily x:Key="Mono">Cascadia Mono, Consolas, Microsoft YaHei UI</FontFamily>

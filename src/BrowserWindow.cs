@@ -450,7 +450,7 @@ namespace Hd2Qd.LobbyBrowser
             "<ControlTemplate.Triggers>" +
             "<Trigger Property='ItemsControl.AlternationIndex' Value='1'><Setter TargetName='b' Property='Background' Value='$Band$'/></Trigger>" +
             "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Background' Value='$Grid$'/></Trigger>" +
-            "<DataTrigger Binding='{Binding IsMine}' Value='True'><Setter TargetName='b' Property='Background' Value='#33C8A13A'/>" +
+            "<DataTrigger Binding='{Binding IsMine}' Value='True'><Setter TargetName='b' Property='Background' Value='$YellowWash$'/>" +
             "<Setter TargetName='b' Property='BorderBrush' Value='$Yellow$'/></DataTrigger>" +
             "<Trigger Property='IsSelected' Value='True'><Setter TargetName='b' Property='Background' Value='$Yellow$'/>" +
             "<Setter Property='Foreground' Value='$TapeInk$'/></Trigger>" +
