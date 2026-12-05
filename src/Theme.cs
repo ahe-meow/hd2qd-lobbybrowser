@@ -56,7 +56,7 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>A colour of the theme as #AARRGGBB, for the templates a window builds from
         /// text: those cannot reach the manager's dictionary, so the values go in.</summary>
         internal static string Hex(string key) =>
-            (B(key) as SolidColorBrush)?.Color.ToString() ?? "#FF000000";
+            (B(key) as SolidColorBrush)?.Color.ToString() ?? Colors.Transparent.ToString();
 
         /// <summary>A template of this window, its $Key$ placeholders being the theme's colours
         /// and fonts, so a copied template cannot drift from the manager's theme.</summary>

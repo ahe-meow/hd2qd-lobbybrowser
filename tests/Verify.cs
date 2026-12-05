@@ -219,6 +219,16 @@ namespace Hd2Qd.Verify
                     && (int)cycle.Invoke(null, new object[] { 2 }) == 0;
                 var ui = File.ReadAllText(Path.Combine(root, "Ui.xaml"));
                 var pickerSrc = File.ReadAllText(Path.Combine(root, "Picker.cs"));
+                var chromeSrc = File.ReadAllText(Path.Combine(root, "Chrome.cs"));
+                var pageSrc2 = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var presetSrc = File.ReadAllText(Path.Combine(root, "PresetView.cs"));
+                var themeSrc = File.ReadAllText(Path.Combine(root, "Theme.cs"));
+                var nightOps = !pickerSrc.Contains("FontSize = 11")
+                    && chromeSrc.Contains("internal static void Name(")
+                    && chromeSrc.Contains("AutomationProperties.SetName")
+                    && chromeSrc.Contains("AutomationProperties.SetAutomationId")
+                    && pageSrc2.Contains("Chrome.Name(") && presetSrc.Contains("Chrome.Name(")
+                    && !themeSrc.Contains("\"#FF000000\"");
                 var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
                 var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
                 var triContracts = ui.Contains("x:Key=\"TriTick\"") && ui.Contains("Value=\"{x:Null}\"")
@@ -226,12 +236,12 @@ namespace Hd2Qd.Verify
                     && enText.Contains("\"filter_exclude\"") && zhText.Contains("\"filter_exclude\"");
                 Check("picker all and invert", allOn && invert && zh == "全选" && en == "Invert"
                     && onlyAll && onlySpecific && allAny && page.Contains("exclusiveKey: \"0\"")
-                    && cycles && triScoped && triContracts && bulkAll && bulkInvert,
+                    && cycles && triScoped && triContracts && bulkAll && bulkInvert && nightOps,
                     "all=" + allOn + " invert=" + invert + " zh=" + zh + " en=" + en +
                     " exclusive=" + onlyAll + "/" + onlySpecific + " found=" + (exclusive != null) +
                     " state=" + string.Join(",", State().Select(v => v ? "1" : "0")) + " allAny=" + allAny +
                     " cycle=" + cycles + " scoped=" + triScoped + " triUI=" + triContracts +
-                    " bulk=" + bulkAll + "/" + bulkInvert);
+                    " bulk=" + bulkAll + "/" + bulkInvert + " nightOps=" + nightOps);
             }
             catch (Exception e)
             {

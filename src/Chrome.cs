@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
@@ -21,6 +22,12 @@ namespace Hd2Qd.LobbyBrowser
 
         internal static Popup Above(FrameworkElement anchor) => Popup(anchor, PlacementMode.Top);
 
+        internal static void Name(FrameworkElement element, string name, string id)
+        {
+            AutomationProperties.SetName(element, name);
+            AutomationProperties.SetAutomationId(element, id);
+        }
+
         internal static Button Action(string label, Action click, double minWidth = 0)
         {
             var button = new Button
@@ -29,6 +36,7 @@ namespace Hd2Qd.LobbyBrowser
                 Padding = new Thickness(8, 0, 8, 0), FontSize = 12,
                 Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
             };
+            Name(button, label, label);
             button.Click += (s, e) => click?.Invoke();
             return button;
         }

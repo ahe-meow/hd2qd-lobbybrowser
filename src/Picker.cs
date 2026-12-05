@@ -83,6 +83,7 @@ namespace Hd2Qd.LobbyBrowser
             var popup = Chrome.Below(anchor);
             var list = new StackPanel();
             var search = new TextBox { Style = Theme.S("Input"), Tag = hint, Margin = new Thickness(0, 10, 0, 8) };
+            Chrome.Name(search, hint, "picker_search");
             var chips = new StackPanel { Orientation = Orientation.Horizontal };
             var groups = items.Select(i => i.Group).Where(g => !string.IsNullOrEmpty(g)).Distinct().ToList();
             var expanded = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
@@ -106,6 +107,7 @@ namespace Hd2Qd.LobbyBrowser
                     },
                     Margin = new Thickness(0, 0, 8, 0),
                 };
+                Chrome.Name(box, item.Text, item.Key);
                 box.Click += (s, e) =>
                 {
                     if (triState) item.State = Cycle(item.State);
@@ -119,7 +121,7 @@ namespace Hd2Qd.LobbyBrowser
                 {
                     var note = new TextBlock
                     {
-                        Text = item.Note, FontSize = 11,
+                        Text = item.Note, FontSize = 12,
                         Foreground = item.Hot ? Theme.B("Yellow") : Theme.B("Muted"),
                         VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0),
                     };

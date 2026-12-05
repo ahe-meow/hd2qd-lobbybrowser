@@ -259,6 +259,7 @@ namespace Hd2Qd.LobbyBrowser
                 Content = Words.Get(lang, "join"), Style = Theme.S("Primary"), MinHeight = 40, MinWidth = 116,
                 Padding = new Thickness(22, 0, 22, 0), IsEnabled = false, ToolTip = Words.Get(lang, "hint_wait"),
             };
+            Chrome.Name(_join, Words.Get(lang, "join"), "join");
             _join.Click += (s, e) => Join();
 
             _aboutButton = Farm(Words.Get(lang, "about"), "Ghost");
@@ -355,11 +356,16 @@ namespace Hd2Qd.LobbyBrowser
 
         internal FrameworkElement Root { get; }
 
-        Button Farm(string text, string style) => new Button
+        Button Farm(string text, string style)
         {
-            Content = text, Style = Theme.S(style), MinHeight = 34,
-            Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 0),
-        };
+            var button = new Button
+            {
+                Content = text, Style = Theme.S(style), MinHeight = 34,
+                Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 0),
+            };
+            Chrome.Name(button, text, style);
+            return button;
+        }
 
         /// <summary>A hairline between two groups of the filter row: the manager's grid colour,
         /// as tall as a button's words.</summary>
@@ -374,6 +380,7 @@ namespace Hd2Qd.LobbyBrowser
                 ToolTip = Words.Get(lang, tip), FontSize = 12,
                 Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
             };
+            Chrome.Name(toggle, Words.Get(lang, key), key);
             toggle.Click += (s, e) => ShowRows();
             return toggle;
         }

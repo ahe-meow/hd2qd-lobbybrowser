@@ -22,6 +22,7 @@ namespace Hd2Qd.LobbyBrowser
                 Content = Words.Get(lang, "preset_save"), Style = Theme.S("Ghost"), MinHeight = 32,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             };
+            Chrome.Name(saveButton, Words.Get(lang, "preset_save"), "preset_save");
             saveButton.Click += (s, e) => save?.Invoke();
             body.Children.Add(saveButton);
             body.Children.Add(new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 6) });
@@ -43,10 +44,12 @@ namespace Hd2Qd.LobbyBrowser
                     var row = new DockPanel { Height = 32, Margin = new Thickness(0, 1, 0, 1) };
 
                     var delete = Small(lang, "preset_delete", () => remove?.Invoke(name));
+                    Chrome.Name(delete, name + " " + Words.Get(lang, "preset_delete"), "preset_delete");
                     DockPanel.SetDock(delete, Dock.Right);
                     row.Children.Add(delete);
 
                     var loadButton = Small(lang, "preset_load", () => load?.Invoke(name));
+                    Chrome.Name(loadButton, name + " " + Words.Get(lang, "preset_load"), "preset_load");
                     DockPanel.SetDock(loadButton, Dock.Right);
                     row.Children.Add(loadButton);
 
