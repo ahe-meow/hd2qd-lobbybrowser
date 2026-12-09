@@ -188,7 +188,6 @@ namespace Hd2Qd.LobbyBrowser
             ["lon"] = Lon,
             ["missionHash"] = MissionHash ?? "",
             ["missionObjective"] = MissionObjective ?? "",
-            ["mission"] = Mission ?? "",
             ["mapTypes"] = MapTypes.ConvertAll(t => (object)t),
             ["variants"] = Variants.ConvertAll(v => (object)v),
             ["host"] = Host ?? "",
@@ -219,7 +218,6 @@ namespace Hd2Qd.LobbyBrowser
             room.Lon = Decimal(d, "lon");
             room.MissionHash = Text(d, "missionHash");
             room.MissionObjective = Text(d, "missionObjective");
-            room.Mission = Text(d, "mission");
             if (d.TryGetValue("mapTypes", out var maps) && maps is System.Collections.IList mapList)
                 foreach (var m in mapList) if (m != null) room.MapTypes.Add(Convert.ToInt32(m, CultureInfo.InvariantCulture));
             if (d.TryGetValue("variants", out var vars) && vars is System.Collections.IList varList)

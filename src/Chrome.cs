@@ -20,8 +20,6 @@ namespace Hd2Qd.LobbyBrowser
 
         internal static Popup Below(FrameworkElement anchor) => Popup(anchor, PlacementMode.Bottom);
 
-        internal static Popup Above(FrameworkElement anchor) => Popup(anchor, PlacementMode.Top);
-
         internal static void Name(FrameworkElement element, string name, string id)
         {
             AutomationProperties.SetName(element, name);

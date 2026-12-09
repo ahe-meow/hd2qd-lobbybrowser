@@ -22,7 +22,8 @@ namespace Hd2Qd.LobbyBrowser
         const int FreshSeconds = 300;
         const int FailedSeconds = 60;
 
-        static readonly object Gate = new object();
+        static readonly object Gate = new object();       // in-memory state only: never a request
+        static readonly object FetchGate = new object();  // one request at a time
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         static Timer _warm;                  // upstream's WAR.warm(): read once at startup, then every TTL
         static Dictionary<int, List<string>> _planets = new Dictionary<int, List<string>>();
@@ -30,7 +31,6 @@ namespace Hd2Qd.LobbyBrowser
         static DateTime _until = DateTime.MinValue;
         static int _war = 801;                 // a season change is found by trying four ids
         static bool _loaded;
-        internal static string LastError;          // why the last war-status read failed, for diagnostics
 
         /// <summary>HD2LobbyBrowser starts WAR.warm() as soon as it starts: the variant table is
         /// ready before the first scan, and refreshed every five minutes. Do the same here, once
@@ -41,23 +41,50 @@ namespace Hd2Qd.LobbyBrowser
                 if (_warm == null) _warm = new Timer(_ => Effects(home), null, 0, FreshSeconds * 1000);
         }
 
+        /// <summary>Background callers only: a quick look under Gate, then the request under
+        /// FetchGate and never under Gate, so Cached() on the window's thread never waits on it.</summary>
         internal static Dictionary<int, List<string>> Effects(string home)
         {
             lock (Gate)
+                if (Fresh(DateTime.UtcNow)) return _planets;
+            lock (FetchGate)
             {
-                Load(home);
-                var now = DateTime.UtcNow;
-                if (!_loaded || (now - _at).TotalSeconds >= FreshSeconds)
+                int war;
+                lock (Gate)
                 {
-                    if (now >= _until && !Fetch(home))
+                    Load(home);
+                    var now = DateTime.UtcNow;
+                    if (Fresh(now)) return _planets;
+                    if (now < _until) return _planets;
+                    war = _war;
+                }
+                var planets = Fetch(war, out var id);       // network and parsing, outside both locks
+                Dictionary<int, List<string>> table;
+                DateTime at;
+                lock (Gate)
+                {
+                    var now = DateTime.UtcNow;
+                    if (planets != null)
+                    {
+                        _planets = planets;
+                        _war = id;
+                        _at = now;
+                    }
+                    else
                     {
                         _until = now.AddSeconds(FailedSeconds);
                         _at = now;               // do not hammer the API on every Refresh
                     }
+                    table = _planets;
+                    at = _at;
+                    war = _war;
                 }
-                return _planets;
+                if (planets != null) Save(home, planets, war, at);
+                return table;
             }
         }
+
+        static bool Fresh(DateTime now) => _loaded && (now - _at).TotalSeconds < FreshSeconds;
 
         /// <summary>The table as it stands, for callers on the window's thread: no disk read, no
         /// request — the warm timer owns both, so painting a menu never waits on the network.</summary>
@@ -107,9 +134,12 @@ namespace Hd2Qd.LobbyBrowser
             catch { }
         }
 
-        static bool Fetch(string home)
+        /// <summary>The request itself: four war ids at most, the table built in locals. Null when
+        /// none answered; the caller commits it under Gate.</summary>
+        static Dictionary<int, List<string>> Fetch(int start, out int war)
         {
-            for (var id = _war; id < _war + 4; id++)
+            war = 0;
+            for (var id = start; id < start + 4; id++)
             {
                 var data = Get(string.Format(CultureInfo.InvariantCulture, Community, id))
                     ?? Get(string.Format(CultureInfo.InvariantCulture, Official, id));
@@ -127,13 +157,10 @@ namespace Hd2Qd.LobbyBrowser
                         if (!by.TryGetValue(planet, out var list)) by[planet] = list = new List<string>();
                         if (!list.Contains(key)) list.Add(key);
                     }
-                _planets = by;
-                _war = id;
-                _at = DateTime.UtcNow;
-                Save(home);
-                return true;
+                war = id;
+                return by;
             }
-            return false;
+            return null;
         }
 
         static Dictionary<string, object> Get(string url)
@@ -156,23 +183,22 @@ namespace Hd2Qd.LobbyBrowser
                 using (var reader = new StreamReader(response.GetResponseStream()))
                     return Json.Deserialize<Dictionary<string, object>>(reader.ReadToEnd());
             }
-            catch (Exception e)
+            catch
             {
-                LastError = e.GetBaseException().Message;
                 return null;
             }
         }
 
-        static void Save(string home)
+        static void Save(string home, Dictionary<int, List<string>> planets, int war, DateTime at)
         {
             try
             {
                 var map = new Dictionary<string, object>();
-                foreach (var kv in _planets) map[kv.Key.ToString(CultureInfo.InvariantCulture)] = kv.Value;
+                foreach (var kv in planets) map[kv.Key.ToString(CultureInfo.InvariantCulture)] = kv.Value;
                 Files.SaveText(Files.PathOf(home, "war_effects.json"), Json.Serialize(new Dictionary<string, object>
                 {
-                    ["war"] = _war,
-                    ["at"] = _at.Ticks,
+                    ["war"] = war,
+                    ["at"] = at.Ticks,
                     ["planets"] = map,
                 }));
             }

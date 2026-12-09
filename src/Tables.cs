@@ -37,11 +37,19 @@ namespace Hd2Qd.LobbyBrowser
 
         static Tables()
         {
-            // V33: one bad row costs its own table, not all of them; a row inside a group can
-            // still abort that group
+            LoadAll(Read);
+        }
+
+        /// <summary>V33: one bad table costs its own table, not all of them; a row inside a group
+        /// can still abort that group. The reader is a seam: the tests feed a broken
+        /// Data.planets.json and the real text for every other name.</summary>
+        internal static void LoadAll(Func<string, string> read)
+        {
             Guard(() =>
             {
-                foreach (var p in List("Data.planets.json"))
+                PlanetName.Clear();
+                PlanetSector.Clear();
+                foreach (var p in List(read, "Data.planets.json"))
                 {
                     var o = p as Dictionary<string, object>;
                     if (o == null) continue;
@@ -52,12 +60,14 @@ namespace Hd2Qd.LobbyBrowser
             });
             Guard(() =>
             {
-                foreach (var kv in Object("Data.planets_zh.json"))
+                PlanetZh.Clear();
+                foreach (var kv in Object(read, "Data.planets_zh.json"))
                     PlanetZh[Convert.ToInt32(kv.Key, CultureInfo.InvariantCulture)] = kv.Value as string;
             });
             Guard(() =>
             {
-                foreach (var kv in Object("Data.factions.json"))
+                PlanetFront.Clear();
+                foreach (var kv in Object(read, "Data.factions.json"))
                 {
                     var o = kv.Value as Dictionary<string, object>;
                     var f = o != null && o.TryGetValue("f", out var v) ? v as string : null;
@@ -66,19 +76,23 @@ namespace Hd2Qd.LobbyBrowser
             });
             Guard(() =>
             {
-                foreach (var kv in Object("Data.sectors_zh.json")) SectorZh[kv.Key] = kv.Value as string;
+                SectorZh.Clear();
+                foreach (var kv in Object(read, "Data.sectors_zh.json")) SectorZh[kv.Key] = kv.Value as string;
             });
             Guard(() =>
             {
-                foreach (var kv in Object("Data.mission_names.json")) MissionZh[kv.Key] = kv.Value as string;
+                MissionZh.Clear();
+                foreach (var kv in Object(read, "Data.mission_names.json")) MissionZh[kv.Key] = kv.Value as string;
             });
             Guard(() =>
             {
-                foreach (var kv in Object("Data.mission_names_en.json")) MissionEn[kv.Key] = kv.Value as string;
+                MissionEn.Clear();
+                foreach (var kv in Object(read, "Data.mission_names_en.json")) MissionEn[kv.Key] = kv.Value as string;
             });
             Guard(() =>
             {
-                foreach (var kv in Object("Data.obj_names.json"))
+                ObjNames.Clear();
+                foreach (var kv in Object(read, "Data.obj_names.json"))
                 {
                     var pair = kv.Value as System.Collections.IList;
                     if (pair != null && pair.Count >= 2) ObjNames[kv.Key] = new[] { pair[0] as string, pair[1] as string };
@@ -86,7 +100,10 @@ namespace Hd2Qd.LobbyBrowser
             });
             Guard(() =>
             {
-                var env = Object("Data.env_types.json");
+                EnvLabels.Clear();
+                EnvExact.Clear();
+                EnvOptions.Clear();
+                var env = Object(read, "Data.env_types.json");
                 if (env.TryGetValue("labels", out var labels) && labels is Dictionary<string, object> el)
                     foreach (var kv in el)
                     {
@@ -107,7 +124,9 @@ namespace Hd2Qd.LobbyBrowser
             });
             Guard(() =>
             {
-                var variant = Object("Data.variant_types.json");
+                VarLabels.Clear();
+                EffectVariant.Clear();
+                var variant = Object(read, "Data.variant_types.json");
                 if (variant.TryGetValue("types", out var types) && types is Dictionary<string, object> vt)
                     foreach (var kv in vt)
                     {
@@ -137,11 +156,11 @@ namespace Hd2Qd.LobbyBrowser
                 return r.ReadToEnd();
         }
 
-        static List<object> List(string name) =>
-            new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<object>>(Read(name));
+        static List<object> List(Func<string, string> read, string name) =>
+            new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<object>>(read(name));
 
-        static Dictionary<string, object> Object(string name) =>
-            new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(Read(name));
+        static Dictionary<string, object> Object(Func<string, string> read, string name) =>
+            new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(read(name));
 
         internal static string Planet(int index, string lang)
         {

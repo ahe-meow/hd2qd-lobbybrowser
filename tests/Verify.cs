@@ -162,20 +162,69 @@ namespace Hd2Qd.Verify
                     if (zh != kv.Value[0] || en != kv.Value[1]) wrong.Add(kv.Key + "=" + zh + "/" + en);
                 }
                 Check("v32 mission names answer", wrong.Count == 0, string.Join(",", wrong));
-                // V33: one broken table must not blank the others; the planet names still answer
+                // V33: a broken planets.json costs its own table only. LoadAll is the seam: the
+                // real text for every other name, "{" for the planet table.
+                var loadAll = tables.GetMethod("LoadAll", flags);
+                var read = tables.GetMethod("Read", flags);
                 var planet = tables.GetMethod("Planet", flags);
                 var sector = tables.GetMethod("Sector", flags);
-                var planet1 = planet == null ? "" : (string)planet.Invoke(null, new object[] { 1, "en" });
-                var sector1 = sector == null ? "" : (string)sector.Invoke(null, new object[] { 1, "en" });
-                Check("planet table survives a broken row", planet1 != "" && sector1 != "",
-                    "planet=" + planet1 + " sector=" + sector1);
-                var map3 = mapType == null ? "Tables.MapTypeName missing"
+                string Map3() => mapType == null ? "Tables.MapTypeName missing"
                     : (string)mapType.Invoke(null, new object[] { 3, "zh-CN" }) + "/" + (string)mapType.Invoke(null, new object[] { 3, "en" });
+                if (loadAll == null || read == null || planet == null || sector == null)
+                    Check("tables survive a broken planet table", false, "Tables.LoadAll missing");
+                else
+                {
+                    var real = (Func<string, string>)(name => (string)read.Invoke(null, new object[] { name }));
+                    loadAll.Invoke(null, new object[] { (Func<string, string>)(name => name == "Data.planets.json" ? "{" : real(name)) });
+                    var planet1 = (string)planet.Invoke(null, new object[] { 1, "en" });
+                    var sector1 = (string)sector.Invoke(null, new object[] { 1, "en" });
+                    var named = (string)mission.Invoke(null, new object[] { "c17a6e70", "en" });
+                    var map = Map3();
+                    Check("tables survive a broken planet table",
+                        planet1 == "" && sector1 == "" && named == "Spread Democracy" && map == "特大城市/Megacity",
+                        "planet=" + planet1 + " sector=" + sector1 + " mission=" + named + " map=" + map);
+                    loadAll.Invoke(null, new object[] { real });     // restore for the checks that follow
+                }
+                var map3 = Map3();
                 Check("map type 3 is a megacity", map3 == "特大城市/Megacity", map3);
             }
             catch (Exception e)
             {
                 Check("v32 mission names answer", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Files.SaveText writes whole: the file appears, an old one is replaced, and
+        /// the temporary never stays behind — not even when the replace itself fails.</summary>
+        static void CheckFiles(Assembly asm)
+        {
+            try
+            {
+                var files = asm.GetType("Hd2Qd.LobbyBrowser.Files");
+                var save = files?.GetMethod("SaveText", BindingFlags.NonPublic | BindingFlags.Static);
+                if (save == null) { Check("files are saved whole", false, "Files.SaveText missing"); return; }
+                var home = Path.Combine(Home(), "files-" + Guid.NewGuid().ToString("N"));
+                var path = Path.Combine(home, "lobbybrowser", "note.txt");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, "old");
+                save.Invoke(null, new object[] { path, "new" });
+                var replaced = File.ReadAllText(path) == "new" && !File.Exists(path + ".tmp");
+                var fresh = Path.Combine(home, "lobbybrowser", "fresh.txt");
+                save.Invoke(null, new object[] { fresh, "made" });
+                var created = File.Exists(fresh) && File.ReadAllText(fresh) == "made";
+                // a failed write (the target is a directory) must take its temporary with it
+                var blocked = Path.Combine(home, "lobbybrowser", "blocked");
+                Directory.CreateDirectory(blocked);
+                var threw = false;
+                try { save.Invoke(null, new object[] { blocked, "x" }); }
+                catch (TargetInvocationException) { threw = true; }
+                var clean = threw && !File.Exists(blocked + ".tmp");
+                Check("files are saved whole", replaced && created && clean,
+                    "replaced=" + replaced + " created=" + created + " threw=" + threw + " clean=" + clean);
+            }
+            catch (Exception e)
+            {
+                Check("files are saved whole", false, (e.InnerException ?? e).Message);
             }
         }
 
@@ -1516,6 +1565,7 @@ namespace Hd2Qd.Verify
 
             CheckPresets(asm);
             CheckData(asm);
+            CheckFiles(asm);
             CheckMissionFeature(asm);
             CheckPicker(asm);
             CheckPingRoute(asm);

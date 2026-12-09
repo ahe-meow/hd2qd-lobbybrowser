@@ -486,8 +486,6 @@ namespace Hd2Qd.LobbyBrowser
             room.Session = !string.IsNullOrEmpty(packet);
             room.MissionHash = hash;
             room.MissionObjective = objective;
-            room.Mission = Tables.Mission(hash, lang);
-            room.MissionText = room.Mission != "" ? room.Mission : Words.Get(lang, "unknown_mission");
 
             var byKey = Data(lobby, "16");
             room.Front = Packet.Front(front) ?? Packet.Front(byKey == "2" ? 2 : byKey == "3" ? 3 : byKey == "4" ? 4 : 0)

@@ -18,9 +18,18 @@ namespace Hd2Qd.LobbyBrowser
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var temporary = path + ".tmp";
-            File.WriteAllText(temporary, text);
-            if (File.Exists(path)) File.Replace(temporary, path, null);
-            else File.Move(temporary, path);
+            try
+            {
+                File.WriteAllText(temporary, text);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            catch
+            {
+                // a failed write leaves no temporary behind for the next one to trip over
+                try { File.Delete(temporary); } catch { }
+                throw;
+            }
         }
     }
 }

@@ -135,18 +135,6 @@ namespace Hd2Qd.LobbyBrowser
             return _nodes;
         }
 
-        /// <summary>The latency of a region, from the cache or measured now; null when unknown.</summary>
-        internal static int? Region(string region)
-        {
-            if (string.IsNullOrEmpty(region)) return null;
-            var key = region.Trim().ToUpperInvariant();
-            lock (Gate)
-                if (Cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.Key < Ttl) return hit.Value;
-            var value = Measure(key);
-            lock (Gate) Cache[key] = new KeyValuePair<DateTime, int?>(DateTime.UtcNow, value);
-            return value;
-        }
-
         /// <summary>Every region of the list at once. Steam's own measurements come with the
         /// scan and win over anything cached; only regions it did not measure are probed by ICMP
         /// (two echoes a node, the closest kept), reusing a measurement from the last five

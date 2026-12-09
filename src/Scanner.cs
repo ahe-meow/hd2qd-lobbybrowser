@@ -14,8 +14,6 @@ namespace Hd2Qd.LobbyBrowser
     /// filtered locally, and the host names are asked for.</summary>
     internal static class Scanner
     {
-        const int PerFront = 4;           // planets scanned per front
-        const int PerFrontWithDifficulty = 5;
         const int MaxQueries = 45;
         const int MaxRooms = 900;
         const int SplitAt = 50;           // Steam's hard limit per request

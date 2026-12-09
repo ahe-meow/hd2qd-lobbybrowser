@@ -84,8 +84,6 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
-        internal void Refresh() => _page.Refresh();
-
         void Show()
         {
             _page?.Stop();
@@ -190,8 +188,8 @@ namespace Hd2Qd.LobbyBrowser
         string _note;
         int _skipped;                          // planets Steam never answered, said in the status
         int _pingRound;
-        Process _scanProcess;                  // the helper of the scan in flight, to end with the tab
-        bool _closed;                          // the page is gone: touch no UI, end the scan
+        volatile Process _scanProcess;         // the helper of the scan in flight, to end with the tab
+        volatile bool _closed;                 // the page is gone: touch no UI, end the scan
 
         LobbyShell _shell;
         int _scannedPlanets;
@@ -1299,7 +1297,8 @@ namespace Hd2Qd.LobbyBrowser
         /// number Steam returned before the local filters ran.</summary>
         void SetFoundText(int count)
         {
-            var text = _scannedPlanets == 0
+            // a scan where every planet went unanswered is not a worldwide scan
+            var text = _scannedPlanets == 0 && _skipped == 0
                 ? Words.F(_lang, "found_world_ok", count)
                 : _variantExtra > 0
                     ? Words.F(_lang, "found_variant", count, _scannedPlanets, _variantExtra)
@@ -1528,11 +1527,13 @@ namespace Hd2Qd.LobbyBrowser
             Task.Run(() =>
             {
                 string note = null;
+                if (_closed) return Tuple.Create(new ScanResult(), note);   // the tab went before the scan
                 if (pickedPlanets.Count == 0)
                 {
                     var targets = Live.Pick(fronts, _home, lang, scanTotal, out note);
                     filters.Planets.AddRange(targets);
                 }
+                if (_closed) return Tuple.Create(new ScanResult(), note);
                 var basePlanets = filters.Planets.Distinct().Take(45).ToList();
                 // A variant lives on planets, not in lobby data, so its planets are named even
                 // when they are not among the busiest ones picked above. This runs in the
@@ -1542,15 +1543,18 @@ namespace Hd2Qd.LobbyBrowser
                 var extra = Math.Max(0, planets.Count - basePlanets.Count);
                 dispatcher.BeginInvoke((Action)(() =>
                 {
+                    if (_closed) return;
                     _variantExtra = extra;
                     UpdateFilterLabels();
                     SetProgress("steam", 0, 0, planets, lang);
                 }));
+                if (_closed) return Tuple.Create(new ScanResult(), note);
                 var result = Helper.Scan(_home, filters, lang,
-                    stage => dispatcher.BeginInvoke((Action)(() => SetProgress(stage, 0, 0, planets, lang))),
-                    (done, total) => dispatcher.BeginInvoke((Action)(() => AdvanceProgress("scan", done, total, planets, lang))),
+                    stage => dispatcher.BeginInvoke((Action)(() => { if (!_closed) SetProgress(stage, 0, 0, planets, lang); })),
+                    (done, total) => dispatcher.BeginInvoke((Action)(() => { if (!_closed) AdvanceProgress("scan", done, total, planets, lang); })),
                     (batch, planet, selfLobby) => dispatcher.BeginInvoke((Action)(() =>
                     {
+                        if (_closed) return;
                         // the helper knows only lobby data: the manager adds the table-derived
                         // map types, the planet-level variants and this language's words
                         var effects = War.Cached();
@@ -1579,13 +1583,18 @@ namespace Hd2Qd.LobbyBrowser
                             if (row != null) _list.SelectedItem = row;
                         }
                     })),
-                    p => _scanProcess = p);       // Stop() ends this with the tab
+                    p =>
+                    {
+                        _scanProcess = p;         // Stop() ends this with the tab
+                        if (_closed) { try { p.Kill(); } catch { } }
+                    });
                 return Tuple.Create(result, note);
             }).ContinueWith(task => dispatcher.BeginInvoke((Action)(() => Finish(task, lang))));
         }
 
         void Finish(Task<Tuple<ScanResult, string>> task, string lang)
         {
+            if (!_closed) _scanProcess = null;    // the scan task has ended, nothing left to kill
             if (_closed) return;          // the page is gone: its scan was killed with it
             _busy = false;
             _refresh.IsEnabled = true;
