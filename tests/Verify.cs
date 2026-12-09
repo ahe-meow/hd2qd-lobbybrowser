@@ -132,6 +132,46 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>The mission names V31 added and the map type the 7.2.0 patch renamed,
+        /// asked through the tables the filters read.</summary>
+        static void CheckData(Assembly asm)
+        {
+            var names = new Dictionary<string, string[]>
+            {
+                ["0001c101"] = new[] { "击沉舰队航母", "Sink the Fleet Carrier" },
+                ["026fbf14"] = new[] { "取回宝贵数据", "Retrieve Valuable Data" },
+                ["28dc0896"] = new[] { "摧毁指挥所", "Destroy Command Post" },
+                ["a3e68742"] = new[] { "发射洲际弹道导弹", "Launch ICBM" },
+                ["c17a6e70"] = new[] { "传播民主", "Spread Democracy" },
+                ["c62342f1"] = new[] { "紧急撤离", "Emergency Evacuation" },
+                ["cf059878"] = new[] { "击沉舰队航母", "Sink the Fleet Carrier" },
+            };
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var tables = asm.GetType("Hd2Qd.LobbyBrowser.Tables");
+                if (tables == null) { Check("V31 mission names answer", false, "Tables missing"); return; }
+                var mission = tables.GetMethod("Mission", flags);
+                var mapType = tables.GetMethod("MapTypeName", flags);
+                if (mission == null) { Check("V31 mission names answer", false, "Tables.Mission missing"); return; }
+                var wrong = new List<string>();
+                foreach (var kv in names)
+                {
+                    var zh = (string)mission.Invoke(null, new object[] { kv.Key, "zh-CN" });
+                    var en = (string)mission.Invoke(null, new object[] { kv.Key, "en" });
+                    if (zh != kv.Value[0] || en != kv.Value[1]) wrong.Add(kv.Key + "=" + zh + "/" + en);
+                }
+                Check("V31 mission names answer", wrong.Count == 0, string.Join(",", wrong));
+                var map3 = mapType == null ? "Tables.MapTypeName missing"
+                    : (string)mapType.Invoke(null, new object[] { 3, "zh-CN" }) + "/" + (string)mapType.Invoke(null, new object[] { 3, "en" });
+                Check("map type 3 is a megacity", map3 == "特大城市/Megacity", map3);
+            }
+            catch (Exception e)
+            {
+                Check("V31 mission names answer", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>Select all and invert touch only the rows the search shows — inverting a
         /// search for one item must not flip the rest. Both languages name the two buttons.</summary>
         static void CheckPicker(Assembly asm)
@@ -1383,6 +1423,7 @@ namespace Hd2Qd.Verify
             Check("no other file needed beside it", beside.Length == 0, string.Join(", ", beside.Select(Path.GetFileName)));
 
             CheckPresets(asm);
+            CheckData(asm);
             CheckPicker(asm);
             CheckPingRoute(asm);
             CheckSteamPings(asm);
