@@ -32,6 +32,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="..\src\BrowserWindow.cs" Link="BrowserWindow.cs" />
     <Compile Include="..\src\Chrome.cs" Link="Chrome.cs" />
+    <Compile Include="..\src\Files.cs" Link="Files.cs" />
     <Compile Include="..\src\Helper.cs" Link="Helper.cs" />
     <Compile Include="..\src\Live.cs" Link="Live.cs" />
     <Compile Include="..\src\Language.cs" Link="Language.cs" />

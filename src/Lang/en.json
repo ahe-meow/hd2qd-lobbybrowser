@@ -112,6 +112,7 @@
   "mission_name_prompt": "Mission {0}: enter a name (saved locally, kept across updates)",
   "mission_named": "Saved: {0}",
   "mission_derived": "inferred from primary objective",
+  "mission_save_failed": "Could not save: {0}",
   "mission_name_no_dialog": "This manager has no text input",
   "name_action": "Name",
   "launch_timeout": "No game appeared within 30 s. Check that Helldivers 2 is installed and Steam is signed in.",

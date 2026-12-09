@@ -17,13 +17,7 @@ namespace Hd2Qd.LobbyBrowser
         const int DefaultPerFront = 5;
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
-        internal static string PathOf(string home)
-        {
-            var folder = string.IsNullOrEmpty(home)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HD2QD.LobbyBrowser")
-                : Path.Combine(home, "lobbybrowser");
-            return Path.Combine(folder, "scan.json");
-        }
+        internal static string PathOf(string home) => Files.PathOf(home, "scan.json");
 
         internal static int Load(string home, int fronts)
         {
@@ -49,9 +43,7 @@ namespace Hd2Qd.LobbyBrowser
         {
             try
             {
-                var path = PathOf(home);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, Json.Serialize(new Dictionary<string, object>
+                Files.SaveText(PathOf(home), Json.Serialize(new Dictionary<string, object>
                 {
                     ["scanTotal"] = Clamp(total, fronts),
                 }));

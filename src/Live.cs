@@ -107,7 +107,7 @@ namespace Hd2Qd.LobbyBrowser
             lock (Gate)
             {
                 if (_here != null) return _here;
-                var path = Path.Combine(Path.GetDirectoryName(FileOf(home)), "location.json");
+                var path = Path.Combine(Files.Folder(home), "location.json");
                 try
                 {
                     if (File.Exists(path))
@@ -262,7 +262,7 @@ namespace Hd2Qd.LobbyBrowser
             var start = 801;
             try
             {
-                var path = Path.Combine(Path.GetDirectoryName(FileOf(home)), "war_effects.json");
+                var path = Files.PathOf(home, "war_effects.json");
                 if (File.Exists(path))
                 {
                     var saved = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
@@ -351,21 +351,13 @@ namespace Hd2Qd.LobbyBrowser
         static long Value(Dictionary<string, object> stats, string key) =>
             stats.TryGetValue(key, out var v) && v != null ? Convert.ToInt64(v, CultureInfo.InvariantCulture) : 0;
 
-        static string FileOf(string home)
-        {
-            var folder = string.IsNullOrEmpty(home)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HD2QD.LobbyBrowser")
-                : Path.Combine(home, "lobbybrowser");
-            return Path.Combine(folder, "planets.json");
-        }
-
         static void Load(string home)
         {
             if (_loaded) return;
             _loaded = true;
             try
             {
-                var path = FileOf(home);
+                var path = Files.PathOf(home, "planets.json");
                 if (!File.Exists(path)) return;
                 var state = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
                 if (state == null) return;
@@ -389,8 +381,6 @@ namespace Hd2Qd.LobbyBrowser
         {
             try
             {
-                var path = FileOf(home);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
                 var counts = new Dictionary<string, object>();
                 foreach (var pair in _counts) counts[pair.Key.ToString(CultureInfo.InvariantCulture)] = pair.Value;
                 var fronts = new Dictionary<string, object>();
@@ -402,10 +392,7 @@ namespace Hd2Qd.LobbyBrowser
                     ["counts"] = counts,
                     ["fronts"] = fronts,
                 };
-                var temporary = path + ".tmp";
-                File.WriteAllText(temporary, Json.Serialize(state));
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(temporary, path);
+                Files.SaveText(Files.PathOf(home, "planets.json"), Json.Serialize(state));
             }
             catch
             {

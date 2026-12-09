@@ -74,17 +74,13 @@ namespace Hd2Qd.LobbyBrowser
             return planets;
         }
 
-        static string FileOf(string home) => Path.Combine(string.IsNullOrEmpty(home)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HD2QD.LobbyBrowser")
-            : home, "war_effects.json");
-
         static void Load(string home)
         {
             if (_loaded) return;
             _loaded = true;
             try
             {
-                var path = FileOf(home);
+                var path = Files.PathOf(home, "war_effects.json");
                 if (!File.Exists(path)) return;
                 var saved = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
                 if (saved == null) return;
@@ -166,7 +162,7 @@ namespace Hd2Qd.LobbyBrowser
             {
                 var map = new Dictionary<string, object>();
                 foreach (var kv in _planets) map[kv.Key.ToString(CultureInfo.InvariantCulture)] = kv.Value;
-                File.WriteAllText(FileOf(home), Json.Serialize(new Dictionary<string, object>
+                Files.SaveText(Files.PathOf(home, "war_effects.json"), Json.Serialize(new Dictionary<string, object>
                 {
                     ["war"] = _war,
                     ["at"] = _at.Ticks,

@@ -15,13 +15,7 @@ namespace Hd2Qd.LobbyBrowser
         const string FileName = "mission_names_custom.json";
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
-        internal static string PathOf(string home)
-        {
-            var folder = string.IsNullOrEmpty(home)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HD2QD.LobbyBrowser")
-                : Path.Combine(home, "lobbybrowser");
-            return Path.Combine(folder, FileName);
-        }
+        internal static string PathOf(string home) => Files.PathOf(home, FileName);
 
         /// <summary>Merge both languages into the tables; a missing or broken file is no names,
         /// not a broken window. Returns how many names were merged.</summary>
@@ -29,17 +23,18 @@ namespace Hd2Qd.LobbyBrowser
         {
             var table = Read(home);
             var merged = 0;
-            foreach (var pair in table)
-            {
-                var target = pair.Key == "zh" ? Tables.MissionZh : pair.Key == "en" ? Tables.MissionEn : null;
-                if (target == null) continue;
-                foreach (var name in pair.Value)
+            lock (Tables.NamesLock)
+                foreach (var pair in table)
                 {
-                    if (!IsHash(name.Key) || string.IsNullOrEmpty(name.Value)) continue;
-                    target[name.Key] = name.Value;
-                    merged++;
+                    var target = pair.Key == "zh" ? Tables.MissionZh : pair.Key == "en" ? Tables.MissionEn : null;
+                    if (target == null) continue;
+                    foreach (var name in pair.Value)
+                    {
+                        if (!IsHash(name.Key) || string.IsNullOrEmpty(name.Value)) continue;
+                        target[name.Key] = name.Value;
+                        merged++;
+                    }
                 }
-            }
             return merged;
         }
 
@@ -53,24 +48,20 @@ namespace Hd2Qd.LobbyBrowser
             if (typed == "") return "the name is empty";
             var cap = chinese ? 40 : 60;
             if (typed.Length > cap) return "the name is longer than " + cap.ToString(CultureInfo.InvariantCulture) + " characters";
-            var path = PathOf(home);
+            var path = Files.PathOf(home, FileName);
             var table = Read(home);
             if (!table.ContainsKey(chinese ? "zh" : "en")) table[chinese ? "zh" : "en"] = new Dictionary<string, string>();
             table[chinese ? "zh" : "en"][hash] = typed;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var temporary = path + ".tmp";
-                File.WriteAllText(temporary, Json.Serialize(table.ToDictionary(kv => kv.Key, kv => (object)kv.Value)));
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(temporary, path);
+                Files.SaveText(path, Json.Serialize(table.ToDictionary(kv => kv.Key, kv => (object)kv.Value)));
             }
             catch (Exception e)
             {
                 return e.Message;
             }
-            var target = chinese ? Tables.MissionZh : Tables.MissionEn;
-            target[hash] = typed;
+            lock (Tables.NamesLock)
+                (chinese ? Tables.MissionZh : Tables.MissionEn)[hash] = typed;
             return null;
         }
 

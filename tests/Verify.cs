@@ -132,7 +132,7 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>The mission names V31 added and the map type the 7.2.0 patch renamed,
+        /// <summary>The mission names V32 added and the map type the 7.2.0 patch renamed,
         /// asked through the tables the filters read.</summary>
         static void CheckData(Assembly asm)
         {
@@ -150,10 +150,10 @@ namespace Hd2Qd.Verify
             try
             {
                 var tables = asm.GetType("Hd2Qd.LobbyBrowser.Tables");
-                if (tables == null) { Check("V31 mission names answer", false, "Tables missing"); return; }
+                if (tables == null) { Check("v32 mission names answer", false, "Tables missing"); return; }
                 var mission = tables.GetMethod("Mission", flags);
                 var mapType = tables.GetMethod("MapTypeName", flags);
-                if (mission == null) { Check("V31 mission names answer", false, "Tables.Mission missing"); return; }
+                if (mission == null) { Check("v32 mission names answer", false, "Tables.Mission missing"); return; }
                 var wrong = new List<string>();
                 foreach (var kv in names)
                 {
@@ -161,14 +161,21 @@ namespace Hd2Qd.Verify
                     var en = (string)mission.Invoke(null, new object[] { kv.Key, "en" });
                     if (zh != kv.Value[0] || en != kv.Value[1]) wrong.Add(kv.Key + "=" + zh + "/" + en);
                 }
-                Check("V31 mission names answer", wrong.Count == 0, string.Join(",", wrong));
+                Check("v32 mission names answer", wrong.Count == 0, string.Join(",", wrong));
+                // V33: one broken table must not blank the others; the planet names still answer
+                var planet = tables.GetMethod("Planet", flags);
+                var sector = tables.GetMethod("Sector", flags);
+                var planet1 = planet == null ? "" : (string)planet.Invoke(null, new object[] { 1, "en" });
+                var sector1 = sector == null ? "" : (string)sector.Invoke(null, new object[] { 1, "en" });
+                Check("planet table survives a broken row", planet1 != "" && sector1 != "",
+                    "planet=" + planet1 + " sector=" + sector1);
                 var map3 = mapType == null ? "Tables.MapTypeName missing"
                     : (string)mapType.Invoke(null, new object[] { 3, "zh-CN" }) + "/" + (string)mapType.Invoke(null, new object[] { 3, "en" });
                 Check("map type 3 is a megacity", map3 == "特大城市/Megacity", map3);
             }
             catch (Exception e)
             {
-                Check("V31 mission names answer", false, (e.InnerException ?? e).Message);
+                Check("v32 mission names answer", false, (e.InnerException ?? e).Message);
             }
         }
 
@@ -244,6 +251,10 @@ namespace Hd2Qd.Verify
                         + " zh=" + zhName + " en=" + enName);
                     Check("custom mission name rejects a bad hash or an empty name", badHash != null && badName != null,
                         "hash=" + (badHash ?? "accepted") + " name=" + (badName ?? "accepted"));
+                    var longZh = save.Invoke(null, new object[] { home, "deadbeef", "zh-CN", new string('测', 41) }) as string;
+                    var longEn = save.Invoke(null, new object[] { home, "deadbeef", "en", new string('x', 61) }) as string;
+                    Check("custom mission name rejects an over-cap name", longZh != null && longEn != null,
+                        "zh=" + (longZh ?? "accepted") + " en=" + (longEn ?? "accepted"));
                     try { Directory.Delete(home, true); } catch { }
                 }
             }
@@ -1581,6 +1592,7 @@ namespace Hd2Qd.Verify
         static int CheckApi(string path)
         {
             var asmForApi = Assembly.LoadFrom(path);
+            var home = Path.Combine(Home(), "api-" + Guid.NewGuid().ToString("N"));
             try
             {
                 var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://api.helldivers2.dev/api/v1/planets");
@@ -1593,20 +1605,27 @@ namespace Hd2Qd.Verify
                 {
                     var text = reader.ReadToEnd();
                     Check("planet table answers", text.Length > 1000, text.Length + " bytes");
-                    var live = asmForApi.GetType("Hd2Qd.LobbyBrowser.Live");
-                    var picks = (System.Collections.IEnumerable)live.GetMethod("Pick", BindingFlags.NonPublic | BindingFlags.Static)
-                        .Invoke(null, new object[] { new List<string>(), 0 });
-                    var list = picks.Cast<int>().ToList();
-                    var counts = (System.Collections.IDictionary)live.GetField("_counts", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
-                    Check("planet table is read", counts.Count > 100, counts.Count + " planets");
-                    Check("active planets chosen", list.Count > 5 && !list.Contains(0), string.Join(",", list));
-                    var error = live.GetField("LastError", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null) as string;
-                    if (!string.IsNullOrEmpty(error)) Console.WriteLine("      last error: " + error);
                 }
+                var live = asmForApi.GetType("Hd2Qd.LobbyBrowser.Live");
+                var pick = live?.GetMethod("Pick", BindingFlags.NonPublic | BindingFlags.Static);
+                // the real signature: fronts, difficulty, home, lang, total, out note
+                var args = new object[] { new List<string> { "Terminids", "Automatons", "Illuminate" }, 0, home, "en", 5, null };
+                var picks = pick == null ? null : (List<int>)pick.Invoke(null, args);
+                var list = picks ?? new List<int>();
+                var note = args[5] as string;
+                var counts = (System.Collections.IDictionary)live.GetField("_counts", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                Check("planet table is read", counts.Count > 100, counts.Count + " planets");
+                Check("active planets chosen", list.Count > 0 && !list.Contains(0),
+                    list.Count + " picked: " + string.Join(",", list));
+                Console.WriteLine("      api note: " + (note ?? "no planets"));
             }
             catch (Exception e)
             {
                 Check("planet table answers", false, e.GetBaseException().Message);
+            }
+            finally
+            {
+                try { Directory.Delete(home, true); } catch { }
             }
             return _failed == 0 ? 0 : 1;
         }

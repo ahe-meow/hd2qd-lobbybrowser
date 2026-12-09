@@ -234,13 +234,9 @@ namespace Hd2Qd.LobbyBrowser
 
         /// <summary>The helper of this version, written beside the manager's settings when it is
         /// not there yet (or is another version's). Old helpers are removed.</summary>
-        static string Folder(string home) => string.IsNullOrEmpty(home)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HD2QD.LobbyBrowser")
-            : Path.Combine(home, "lobbybrowser");
-
         static string Ensure(string home)
         {
-            var directory = Folder(home);
+            var directory = Files.Folder(home);
             Directory.CreateDirectory(directory);
             var version = typeof(Helper).Assembly.GetName().Version.ToString(3);
             var exe = Path.Combine(directory, "HD2QD.LobbyBrowser.Helper." + version + ".exe");

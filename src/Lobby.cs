@@ -127,7 +127,7 @@ namespace Hd2Qd.LobbyBrowser
             bool derived;
             Mission = Tables.MissionFor(MissionHash, MissionObjective, lang, out derived);
             IsMissionDerived = derived;
-            MissionTip = derived ? Words.Get(lang, "mission_derived") : "";
+            MissionTip = derived ? Words.Get(lang, "mission_derived") : null;
             MissionText = !string.IsNullOrEmpty(Mission) ? Mission
                 : Session ? Words.Get(lang, "unknown_mission") : "";
             HostText = Host != "" ? Host : Words.Get(lang, "no_host");

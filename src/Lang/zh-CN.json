@@ -111,6 +111,7 @@
   "mission_name_prompt": "任务 {0}：输入名称（保存在本地，升级不丢）",
   "mission_named": "已保存：{0}",
   "mission_derived": "按主目标推断",
+  "mission_save_failed": "保存失败：{0}",
   "mission_name_no_dialog": "当前管理器没有文字输入框，无法命名",
   "name_action": "命名",
   "launch_timeout": "30 秒内没有看到游戏启动。请确认已安装《绝地潜兵2》、Steam 已登录。",

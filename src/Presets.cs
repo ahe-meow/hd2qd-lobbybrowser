@@ -101,13 +101,7 @@ namespace Hd2Qd.LobbyBrowser
     {
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
-        internal static string PathOf(string home)
-        {
-            var folder = string.IsNullOrEmpty(home)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HD2QD.LobbyBrowser")
-                : Path.Combine(home, "lobbybrowser");
-            return Path.Combine(folder, "presets.json");
-        }
+        internal static string PathOf(string home) => Files.PathOf(home, "presets.json");
 
         internal static List<Preset> Load(string home)
         {
@@ -132,13 +126,9 @@ namespace Hd2Qd.LobbyBrowser
             var path = PathOf(home);
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var temporary = path + ".tmp";
                 var items = new List<object>();
                 foreach (var preset in presets) items.Add(preset.ToJson());
-                File.WriteAllText(temporary, Json.Serialize(items));
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(temporary, path);
+                Files.SaveText(path, Json.Serialize(items));
                 return null;
             }
             catch (Exception e)

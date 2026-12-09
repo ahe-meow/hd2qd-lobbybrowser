@@ -31,9 +31,15 @@ namespace Hd2Qd.LobbyBrowser
         static readonly Dictionary<string, string[]> VarLabels = new Dictionary<string, string[]>();
         static readonly Dictionary<string, string> EffectVariant = new Dictionary<string, string>();
 
+        /// <summary>MissionNames merges what the player saved while the scan thread reads these:
+        /// one lock for every mission-name dictionary.</summary>
+        internal static readonly object NamesLock = new object();
+
         static Tables()
         {
-            try
+            // V33: one bad row costs its own table, not all of them; a row inside a group can
+            // still abort that group
+            Guard(() =>
             {
                 foreach (var p in List("Data.planets.json"))
                 {
@@ -43,22 +49,43 @@ namespace Hd2Qd.LobbyBrowser
                     PlanetName[i] = o.TryGetValue("n", out var n) ? n as string : null;
                     PlanetSector[i] = o.TryGetValue("s", out var s) ? s as string : null;
                 }
+            });
+            Guard(() =>
+            {
                 foreach (var kv in Object("Data.planets_zh.json"))
                     PlanetZh[Convert.ToInt32(kv.Key, CultureInfo.InvariantCulture)] = kv.Value as string;
+            });
+            Guard(() =>
+            {
                 foreach (var kv in Object("Data.factions.json"))
                 {
                     var o = kv.Value as Dictionary<string, object>;
                     var f = o != null && o.TryGetValue("f", out var v) ? v as string : null;
                     if (!string.IsNullOrEmpty(f)) PlanetFront[Convert.ToInt32(kv.Key, CultureInfo.InvariantCulture)] = f;
                 }
+            });
+            Guard(() =>
+            {
                 foreach (var kv in Object("Data.sectors_zh.json")) SectorZh[kv.Key] = kv.Value as string;
+            });
+            Guard(() =>
+            {
                 foreach (var kv in Object("Data.mission_names.json")) MissionZh[kv.Key] = kv.Value as string;
+            });
+            Guard(() =>
+            {
                 foreach (var kv in Object("Data.mission_names_en.json")) MissionEn[kv.Key] = kv.Value as string;
+            });
+            Guard(() =>
+            {
                 foreach (var kv in Object("Data.obj_names.json"))
                 {
                     var pair = kv.Value as System.Collections.IList;
                     if (pair != null && pair.Count >= 2) ObjNames[kv.Key] = new[] { pair[0] as string, pair[1] as string };
                 }
+            });
+            Guard(() =>
+            {
                 var env = Object("Data.env_types.json");
                 if (env.TryGetValue("labels", out var labels) && labels is Dictionary<string, object> el)
                     foreach (var kv in el)
@@ -77,6 +104,9 @@ namespace Hd2Qd.LobbyBrowser
                             foreach (var v in values) list.Add(Convert.ToInt32(v, CultureInfo.InvariantCulture));
                         EnvOptions[kv.Key] = list;
                     }
+            });
+            Guard(() =>
+            {
                 var variant = Object("Data.variant_types.json");
                 if (variant.TryGetValue("types", out var types) && types is Dictionary<string, object> vt)
                     foreach (var kv in vt)
@@ -87,12 +117,17 @@ namespace Hd2Qd.LobbyBrowser
                     }
                 if (variant.TryGetValue("effects", out var effects) && effects is Dictionary<string, object> ef)
                     foreach (var kv in ef) EffectVariant[kv.Key] = kv.Value as string;
-            }
+            });
+            PlanetFront[0] = null;                      // Super Earth: no front
+        }
+
+        static void Guard(Action table)
+        {
+            try { table(); }
             catch
             {
                 // a missing or broken table only costs names, never the scan
             }
-            PlanetFront[0] = null;                      // Super Earth: no front
         }
 
         static string Read(string name)
@@ -124,11 +159,14 @@ namespace Hd2Qd.LobbyBrowser
         {
             if (string.IsNullOrEmpty(hash)) return "";
             var chinese = Words.IsChinese(lang);
-            var table = chinese ? MissionZh : MissionEn;
-            if (table.TryGetValue(hash, out var name)) return name;
-            // a name the player saved in one language is the only name there is: show it in both
-            var other = chinese ? MissionEn : MissionZh;
-            return other.TryGetValue(hash, out name) ? name : "";
+            lock (NamesLock)
+            {
+                var table = chinese ? MissionZh : MissionEn;
+                if (table.TryGetValue(hash, out var name)) return name;
+                // a name the player saved in one language is the only name there is: show it in both
+                var other = chinese ? MissionEn : MissionZh;
+                return other.TryGetValue(hash, out name) ? name : "";
+            }
         }
 
         /// <summary>V32: the tables' own name for the hash, else the one its primary objective
@@ -138,12 +176,13 @@ namespace Hd2Qd.LobbyBrowser
             derived = false;
             var name = Mission(hash, lang);
             if (!string.IsNullOrEmpty(name)) return name;
-            if (!string.IsNullOrEmpty(objective) && ObjNames.TryGetValue(objective, out var pair))
+            if (string.IsNullOrEmpty(objective)) return "";
+            lock (NamesLock)
             {
+                if (!ObjNames.TryGetValue(objective, out var pair)) return "";
                 derived = true;
                 return Words.IsChinese(lang) ? pair[0] : pair[1];
             }
-            return "";
         }
 
         /// <summary>Map types a mission hash can be: one when the table knows it exactly, else

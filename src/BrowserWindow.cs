@@ -991,7 +991,7 @@ namespace Hd2Qd.LobbyBrowser
             var error = MissionNames.Save(_home, hash, _lang, typed);
             if (error != null)
             {
-                SetStatus(error);
+                SetStatus(Words.F(_lang, "mission_save_failed", error));
                 return;
             }
             foreach (var room in _rooms.Where(r => r.MissionHash == hash)) room.Dress(_lang);

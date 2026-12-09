@@ -79,20 +79,12 @@ namespace Hd2Qd.LobbyBrowser
             Save(home, cache);
         }
 
-        static string FileOf(string home)
-        {
-            var folder = string.IsNullOrEmpty(home)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HD2QD.LobbyBrowser")
-                : Path.Combine(home, "lobbybrowser");
-            return Path.Combine(folder, "platforms.json");
-        }
-
         static Dictionary<string, Known> Load(string home)
         {
             var cache = new Dictionary<string, Known>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                var path = FileOf(home);
+                var path = Files.PathOf(home, "platforms.json");
                 if (!System.IO.File.Exists(path)) return cache;
                 foreach (var pair in Json.Deserialize<Dictionary<string, object>>(System.IO.File.ReadAllText(path)))
                 {
@@ -120,15 +112,10 @@ namespace Hd2Qd.LobbyBrowser
         {
             try
             {
-                var path = FileOf(home);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
                 var plain = new Dictionary<string, object>();
                 foreach (var pair in cache)
                     plain[pair.Key] = new Dictionary<string, object> { ["at"] = pair.Value.At.Ticks, ["p"] = pair.Value.Platform };
-                var temporary = path + ".tmp";
-                System.IO.File.WriteAllText(temporary, Json.Serialize(plain));
-                if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
-                System.IO.File.Move(temporary, path);
+                Files.SaveText(Files.PathOf(home, "platforms.json"), Json.Serialize(plain));
             }
             catch
             {
