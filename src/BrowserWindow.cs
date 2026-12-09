@@ -188,7 +188,10 @@ namespace Hd2Qd.LobbyBrowser
         bool _busy;
         bool _showHint = true;                 // first open: wait for a manual Refresh
         string _note;
+        int _skipped;                          // planets Steam never answered, said in the status
         int _pingRound;
+        Process _scanProcess;                  // the helper of the scan in flight, to end with the tab
+        bool _closed;                          // the page is gone: touch no UI, end the scan
 
         LobbyShell _shell;
         int _scannedPlanets;
@@ -689,6 +692,8 @@ namespace Hd2Qd.LobbyBrowser
                 Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
                 Words.Get(_lang, "filter_empty"), items, () =>
                 {
+                    // V28: the ticks own difficulty now; a legacy preset's single value goes
+                    _difficultyValue = 0;
                     _difficulties.Clear();
                     foreach (var item in items.Where(i => i.On))
                     {
@@ -751,7 +756,7 @@ namespace Hd2Qd.LobbyBrowser
                 if (!counts.ContainsKey(variant)) counts[variant] = 1; else counts[variant]++;
             // Upstream's warReady is bool(WAR and WAR.planets); when true, buildVarPanel lists
             // every VARLABELS key with a count from the current rooms. Match that exactly.
-            _effects = War.Effects(_home);
+            _effects = War.Cached();
             if (_effects.Count == 0)
             {
                 SetStatus(Words.Get(_lang, "variant_empty"));
@@ -1299,15 +1304,27 @@ namespace Hd2Qd.LobbyBrowser
                 : _variantExtra > 0
                     ? Words.F(_lang, "found_variant", count, _scannedPlanets, _variantExtra)
                     : Words.F(_lang, "found", count, _scannedPlanets);
-            SetStatus(_note == null ? text : text + " · " + _note);
+            if (_note != null) text += " · " + _note;
+            // a planet Steam never answered is worth a word: the count misses its lobbies
+            if (_skipped > 0) text += " · " + Words.F(_lang, "scan_skipped", _skipped);
+            SetStatus(text);
         }
 
         /// <summary>Stop the scan's animations and the age clock when the window closes or the
-        /// body is rebuilt for another language.</summary>
+        /// body is rebuilt for another language; the helper of a scan in flight goes with it,
+        /// and Finish learns from _closed that there is no UI left to speak to.</summary>
         internal void Stop()
         {
+            _closed = true;
             StopProgress();
             _ageTimer.Stop();
+            var scan = _scanProcess;
+            _scanProcess = null;
+            if (scan != null)
+            {
+                try { scan.Kill(); } catch { }
+                try { scan.Dispose(); } catch { }
+            }
         }
 
         void StopProgress()
@@ -1499,22 +1516,27 @@ namespace Hd2Qd.LobbyBrowser
             _showHint = false;
             _empty.Visibility = Visibility.Collapsed;
             _variantExtra = 0;
+            _skipped = 0;
             var filters = Read();
             var fronts = SelectedFronts();
-            var difficulty = _difficulties.Count > 0 ? 1 : _difficultyValue;
             var variants = _varSel.ToList();
+            // the scan reads these, not the fields: the player may edit them while it runs, and
+            // a UI collection read from this thread is not safe to enumerate on another
+            var pickedPlanets = _planets.ToList();
+            var scanTotal = _scanTotal;
             var dispatcher = _shell.Host != null ? _shell.Host.Dispatcher : Dispatcher.CurrentDispatcher;
             Task.Run(() =>
             {
                 string note = null;
-                if (_planets.Count == 0)
+                if (pickedPlanets.Count == 0)
                 {
-                    var targets = Live.Pick(fronts, difficulty, _home, lang, _scanTotal, out note);
+                    var targets = Live.Pick(fronts, _home, lang, scanTotal, out note);
                     filters.Planets.AddRange(targets);
                 }
                 var basePlanets = filters.Planets.Distinct().Take(45).ToList();
                 // A variant lives on planets, not in lobby data, so its planets are named even
-                // when they are not among the busiest ones picked above.
+                // when they are not among the busiest ones picked above. This runs in the
+                // background task, so the fetch is still off the window's thread.
                 filters.Planets.AddRange(War.PlanetsFor(War.Effects(_home), variants));
                 var planets = filters.Planets.Distinct().Take(45).ToList();
                 var extra = Math.Max(0, planets.Count - basePlanets.Count);
@@ -1531,7 +1553,7 @@ namespace Hd2Qd.LobbyBrowser
                     {
                         // the helper knows only lobby data: the manager adds the table-derived
                         // map types, the planet-level variants and this language's words
-                        var effects = War.Effects(_home);
+                        var effects = War.Cached();
                         foreach (var room in batch)
                         {
                             if (room.MapTypes.Count == 0) room.MapTypes = Tables.MapTypes(room.MissionHash);
@@ -1556,13 +1578,15 @@ namespace Hd2Qd.LobbyBrowser
                                 .FirstOrDefault(r => r.Lobby == selected.Value);
                             if (row != null) _list.SelectedItem = row;
                         }
-                    })));
+                    })),
+                    p => _scanProcess = p);       // Stop() ends this with the tab
                 return Tuple.Create(result, note);
             }).ContinueWith(task => dispatcher.BeginInvoke((Action)(() => Finish(task, lang))));
         }
 
         void Finish(Task<Tuple<ScanResult, string>> task, string lang)
         {
+            if (_closed) return;          // the page is gone: its scan was killed with it
             _busy = false;
             _refresh.IsEnabled = true;
             if (task.IsFaulted)
@@ -1585,11 +1609,12 @@ namespace Hd2Qd.LobbyBrowser
             _self = result.Self;
             _steamPings = result.SteamPings;
             _scannedPlanets = result.Planets;
+            _skipped = result.Skipped;        // planets Steam never answered, said in the status
             _note = note;
             // V26/V27: map types come from the mission hash; variants are planet-level war
             // effects. Both are computed here, in the manager, so the helper's Steam session
             // stays short and the HTTP stays out of it (Live.cs's design constraint).
-            _effects = War.Effects(_home);
+            _effects = War.Cached();
             var effects = _effects;
             foreach (var room in _rooms)
             {
@@ -1699,6 +1724,7 @@ namespace Hd2Qd.LobbyBrowser
             while (DateTime.UtcNow < until)
             {
                 await Task.Delay(1000);
+                if (_closed) return;          // the page is gone: no sentence to finish
                 if (GameRunning()) return;
             }
             SetStatus(Words.Get(_lang, "launch_timeout"));

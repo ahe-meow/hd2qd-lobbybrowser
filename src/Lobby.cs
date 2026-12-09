@@ -310,6 +310,8 @@ namespace Hd2Qd.LobbyBrowser
     {
         internal List<Room> Rooms = new List<Room>();
         internal int Planets;
+        /// <summary>Planets Steam never answered for: left out of the scan, and said so.</summary>
+        internal int Skipped;
         internal string Error;
         /// <summary>The Steam ID of the player whose client ran the scan: what a join names when
         /// the lobby publishes no Steam host (a crossplay lobby).</summary>

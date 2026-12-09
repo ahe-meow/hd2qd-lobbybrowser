@@ -80,6 +80,7 @@
   "found_so_far": "Found {0} lobbies…",
   "found_world": "{0} lobbies, the worldwide list (no planet table: the scan could not read api.helldivers2.dev).",
   "found_world_ok": "Worldwide list: {0} lobbies.",
+  "scan_skipped": "{0} planets did not answer",
   "empty": "No lobby matches — relax the filters.",
   "start_hint": "Click Refresh to search lobbies.",
   "joining": "Joining {0}…",

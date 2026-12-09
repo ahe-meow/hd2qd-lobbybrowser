@@ -76,7 +76,7 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>The planets of these fronts with the most players, and a word for the status
         /// bar when the table could not be had (null when it could): the pick falls back to the
         /// last table read, or to nothing — one worldwide request — if there is none.</summary>
-        internal static List<int> Pick(List<string> fronts, int difficulty, string home, string lang, int total, out string note)
+        internal static List<int> Pick(List<string> fronts, string home, string lang, int total, out string note)
         {
             lock (Gate)
             {
@@ -94,7 +94,7 @@ namespace Hd2Qd.LobbyBrowser
                 {
                     Fetch(home, lang, out note);
                 }
-                return Choose(fronts, difficulty, total);
+                return Choose(fronts, total);
             }
         }
 
@@ -167,7 +167,7 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
-        static List<int> Choose(List<string> fronts, int difficulty, int total)
+        static List<int> Choose(List<string> fronts, int total)
         {
             var priority = new[] { "Terminids", "Automatons", "Illuminate" };
             var lines = (fronts != null && fronts.Count > 0 ? fronts : new List<string>(priority))

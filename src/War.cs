@@ -59,6 +59,13 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
+        /// <summary>The table as it stands, for callers on the window's thread: no disk read, no
+        /// request — the warm timer owns both, so painting a menu never waits on the network.</summary>
+        internal static Dictionary<int, List<string>> Cached()
+        {
+            lock (Gate) return _planets;
+        }
+
         /// <summary>Planets carrying any of the selected variants. A variant is planet-level, so a
         /// scan that only picks the busiest planets can miss it entirely; those planets join the
         /// scan targets when a variant is ticked.</summary>

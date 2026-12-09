@@ -397,9 +397,13 @@ namespace Hd2Qd.LobbyBrowser
         string Data(ulong lobby, string key) => Utf8(_getData(_matchmaking, lobby, key));
 
         /// <summary>One lobby list request, as HD2LobbyBrowser makes it: worldwide, 100 results,
-        /// with the filters Steam takes itself.</summary>
-        internal List<ulong> Query(int planet, int difficulty, bool publicOnly, string extraKey, int extraValue, int extraComparison)
+        /// with the filters Steam takes itself. <paramref name="answered"/> is true only when a
+        /// completed call returned a count: a silent one still hands back what the list loop
+        /// reads, which is the previous request's rows, and the caller must not trust them.</summary>
+        internal List<ulong> Query(int planet, int difficulty, bool publicOnly, string extraKey, int extraValue, int extraComparison,
+            out bool answered)
         {
+            answered = false;
             if (!Ok) return new List<ulong>();
             lock (Call)
             {
@@ -435,6 +439,7 @@ namespace Hd2Qd.LobbyBrowser
                 }
                 else Thread.Sleep(1200);
 
+                answered = count >= 0;        // only a completed call with a result count answered
                 var lobbies = new List<ulong>();
                 for (var i = 0; i < MaxLobbies; i++)
                 {

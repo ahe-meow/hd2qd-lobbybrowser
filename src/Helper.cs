@@ -23,12 +23,17 @@ namespace Hd2Qd.LobbyBrowser
     /// manager's settings folder on first use.</summary>
     internal static class Helper
     {
+        /// <summary>When the helper last said anything: the reader writes it, the watchdog reads
+        /// it, on two threads.</summary>
+        sealed class Beat { internal volatile int At = Environment.TickCount; }
+
         const string Resource = "HD2QD.LobbyBrowser.Helper.exe";
         const int TimeoutSeconds = 180;
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         internal static ScanResult Scan(string home, Filters filters, string lang,
-            Action<string> stage, Action<int, int> progress, Action<List<Room>, int, string> rooms)
+            Action<string> stage, Action<int, int> progress, Action<List<Room>, int, string> rooms,
+            Action<Process> started = null)
         {
             var result = new ScanResult();
             string exe;
@@ -69,17 +74,29 @@ namespace Hd2Qd.LobbyBrowser
                     result.Error = Words.F(lang, "helper_failed", "the process did not start");
                     return result;
                 }
+                started?.Invoke(process);         // the caller may keep it, to end the scan with the tab
                 process.ErrorDataReceived += (s, e) => { if (e.Data != null) errors.AppendLine(e.Data); };
                 process.BeginErrorReadLine();
                 process.StandardInput.Write(request);
                 process.StandardInput.Close();
 
                 // a helper that hangs, or one Steam ended, must not hold the window: it is killed
+                // after TimeoutSeconds of silence, not of total run time — a long scan talks the
+                // whole way, so a cap on the whole scan ended honest scans mid-way.
+                var beat = new Beat();
                 var watchdog = new Thread(() =>
                 {
                     try
                     {
-                        if (!process.WaitForExit(TimeoutSeconds * 1000)) process.Kill();
+                        while (!process.HasExited)
+                        {
+                            Thread.Sleep(1000);
+                            if (unchecked(Environment.TickCount - beat.At) > TimeoutSeconds * 1000)
+                            {
+                                process.Kill();
+                                return;
+                            }
+                        }
                     }
                     catch { }
                 }) { IsBackground = true };
@@ -90,6 +107,7 @@ namespace Hd2Qd.LobbyBrowser
                 var progressed = false;       // it had begun: Steam was up and planets were asked
                 while ((line = process.StandardOutput.ReadLine()) != null)
                 {
+                    beat.At = Environment.TickCount;      // anything it says counts as activity
                     var message = Parse(line);
                     if (message == null) continue;
                     // a Json array comes back as an ArrayList, not a List<object>
@@ -191,6 +209,8 @@ namespace Hd2Qd.LobbyBrowser
         {
             if (message.TryGetValue("planets", out var planets) && planets != null)
                 result.Planets = Convert.ToInt32(planets);
+            if (message.TryGetValue("skipped", out var skipped) && skipped != null)
+                result.Skipped = Convert.ToInt32(skipped);
             if (message.TryGetValue("self", out var self) && self != null)
                 result.Self = Convert.ToString(self);
             if (message.TryGetValue("selfLobby", out var mine) && mine != null)

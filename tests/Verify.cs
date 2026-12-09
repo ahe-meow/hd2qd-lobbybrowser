@@ -626,7 +626,7 @@ namespace Hd2Qd.Verify
                         && Convert.ToString(entry["host"]) == "ahe-meow";
                 }
 
-                var ok = hp.Length == 6 && isBatch(hp, 5)
+                var ok = hp.Length == 7 && isBatch(hp, 5)
                     && sp.Length == 5 && isBatch(sp, 4)
                     && platforms != null && platforms.FieldType == typeof(Dictionary<string, Dictionary<string, string>>)
                     && programSrc.Contains("[\"final\"]") && programSrc.Contains("[\"platforms\"]") && batchOk
@@ -829,7 +829,7 @@ namespace Hd2Qd.Verify
                 var scan = helper != null ? helper.GetMethod("Scan", flags) : null;
                 var symbols = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(
                     Path.Combine(Path.GetDirectoryName(asm.Location), "HD2QD.LobbyBrowser.dll")));
-                Check("helper carries stage events", scan != null && scan.GetParameters().Length == 6
+                Check("helper carries stage events", scan != null && scan.GetParameters().Length == 7
                     && symbols.Contains("stage"),
                     "params=" + (scan == null ? -1 : scan.GetParameters().Length));
             }
@@ -944,7 +944,7 @@ namespace Hd2Qd.Verify
                 var e45 = (int)estimate.Invoke(null, new object[] { 45 });
                 var live = asm.GetType("Hd2Qd.LobbyBrowser.Live", false);
                 var choose = live?.GetMethod("Choose", flags);
-                var chooseOk = choose != null && choose.GetParameters().Length == 3;
+                var chooseOk = choose != null && choose.GetParameters().Length == 2;
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var scanner = File.ReadAllText(Path.Combine(root, "Scanner.cs"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
@@ -996,16 +996,16 @@ namespace Hd2Qd.Verify
                     counts.SetValue(null, seededCounts);
                     fronts.SetValue(null, seededFronts);
                     var all = new List<string> { "Terminids", "Automatons", "Illuminate" };
-                    var seven = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 0, 7 });
+                    var seven = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 7 });
                     var split = seven.Cast<int>().SequenceEqual(new[] { 1, 2, 3, 16, 17, 31, 32 });
                     var five = (System.Collections.IEnumerable)choose.Invoke(null,
-                        new object[] { new List<string> { "Terminids", "Automatons" }, 0, 5 });
+                        new object[] { new List<string> { "Terminids", "Automatons" }, 5 });
                     var twoLines = five.Cast<int>().SequenceEqual(new[] { 1, 2, 3, 16, 17 });
                     var one = (System.Collections.IEnumerable)choose.Invoke(null,
-                        new object[] { new List<string> { "Illuminate" }, 0, 15 });
+                        new object[] { new List<string> { "Illuminate" }, 15 });
                     var oneLine = one.Cast<int>().Count() == 15 && one.Cast<int>().All(p => p >= 31);
-                    var fortyFive = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 0, 45 });
-                    var sixty = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 0, 60 });
+                    var fortyFive = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 45 });
+                    var sixty = (System.Collections.IEnumerable)choose.Invoke(null, new object[] { all, 60 });
                     Check("scan choose honors per-front count", split && twoLines && oneLine
                         && fortyFive.Cast<int>().Count() == 45 && sixty.Cast<int>().Count() == 45,
                         "split=" + split + " twoLines=" + twoLines + " oneLine=" + oneLine +
@@ -1430,7 +1430,7 @@ namespace Hd2Qd.Verify
                     counts.SetValue(null, new Dictionary<int, int> { [2] = 11 });
                     fronts.SetValue(null, new Dictionary<int, string>());
                     var picked = (System.Collections.IEnumerable)choose.Invoke(null,
-                        new object[] { new List<string> { "Terminids" }, 0, 4 });
+                        new object[] { new List<string> { "Terminids" }, 4 });
                     Check("planet pick falls back to the static front table", picked.Cast<int>().Contains(2));
                 }
                 finally
@@ -1608,11 +1608,11 @@ namespace Hd2Qd.Verify
                 }
                 var live = asmForApi.GetType("Hd2Qd.LobbyBrowser.Live");
                 var pick = live?.GetMethod("Pick", BindingFlags.NonPublic | BindingFlags.Static);
-                // the real signature: fronts, difficulty, home, lang, total, out note
-                var args = new object[] { new List<string> { "Terminids", "Automatons", "Illuminate" }, 0, home, "en", 5, null };
+                // the real signature: fronts, home, lang, total, out note
+                var args = new object[] { new List<string> { "Terminids", "Automatons", "Illuminate" }, home, "en", 5, null };
                 var picks = pick == null ? null : (List<int>)pick.Invoke(null, args);
                 var list = picks ?? new List<int>();
-                var note = args[5] as string;
+                var note = args[4] as string;
                 var counts = (System.Collections.IDictionary)live.GetField("_counts", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
                 Check("planet table is read", counts.Count > 100, counts.Count + " planets");
                 Check("active planets chosen", list.Count > 0 && !list.Contains(0),

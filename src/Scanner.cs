@@ -56,12 +56,26 @@ namespace Hd2Qd.LobbyBrowser
                 // like upstream: let Steam return every difficulty, then filter the rows here.
                 // Filtering in Steam's query drops rooms whose published difficulty is stale.
                 var ids = new List<ulong>();
-                var batch = steam.Query(planet, 0, filters.PublicOnly, null, 0, 0);
+                bool answered;
+                var batch = steam.Query(planet, 0, filters.PublicOnly, null, 0, 0, out answered);
+                // A planet Steam never answered leaves its stale list in the matchmaking object:
+                // its ids belong to the last request, so take none of them and say so instead.
+                if (!answered)
+                {
+                    result.Skipped++;
+                    continue;
+                }
                 if (batch.Count >= SplitAt)
                     foreach (var range in new[] { new[] { "17", "5", "-2" }, new[] { "17", "6", "2" } })
-                        foreach (var id in steam.Query(planet, 0, filters.PublicOnly, range[0],
-                                     int.Parse(range[1], CultureInfo.InvariantCulture), int.Parse(range[2], CultureInfo.InvariantCulture)))
+                    {
+                        bool partAnswered;
+                        var more = steam.Query(planet, 0, filters.PublicOnly, range[0],
+                            int.Parse(range[1], CultureInfo.InvariantCulture), int.Parse(range[2], CultureInfo.InvariantCulture),
+                            out partAnswered);
+                        if (!partAnswered) continue;      // silent split range: keep the first answer
+                        foreach (var id in more)
                             if (!batch.Contains(id)) batch.Add(id);
+                    }
                 foreach (var id in batch)
                     if (seen.Add(id)) ids.Add(id);
 
@@ -84,6 +98,8 @@ namespace Hd2Qd.LobbyBrowser
                 rooms?.Invoke(matched, planet, selfLobby);
                 if (result.Rooms.Count >= MaxRooms) break;
             }
+            // the planets actually scanned: the ones Steam answered, not the ones asked for
+            result.Planets = Math.Max(0, result.Planets - result.Skipped);
             return result;
         }
 

@@ -72,6 +72,7 @@ namespace Hd2Qd.LobbyBrowser
                 {
                     ["final"] = 1,
                     ["planets"] = result.Planets,
+                    ["skipped"] = result.Skipped,
                     ["self"] = result.Self,
                     ["selfLobby"] = selfLobby,
                     ["steamPings"] = pings ?? new Dictionary<string, int>(),
