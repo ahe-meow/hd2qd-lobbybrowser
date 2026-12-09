@@ -23,7 +23,7 @@ An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks St
 - Opens as a tab of the HD2QD manager (0.25.0 and later); older managers and the single-file program open it in its own window.
 - Opens idle; the player clicks Refresh. The Steam client must be running and signed in.
 - A scan opens a brief Steam session, so Steam shows Helldivers 2 as running for those seconds and then stops showing it.
-- Settings and presets live as JSON files in the plugin's folder in the manager's settings directory (`presets.json`, `scan.json`, `planets.json`, `war_effects.json`, `platforms.json`, `location.json`).
+- Settings and presets live as JSON files in the plugin's folder in the manager's settings directory (`presets.json`, `scan.json`, `planets.json`, `war_effects.json`, `platforms.json`, `location.json`, `mission_names_custom.json`).
 - English and Simplified Chinese are both shipped; the manager supplies the active language.
 - The manager's own theme is the visual authority. The plugin is a tab and reuses the manager's ground and acrylic texture instead of painting its own.
 
@@ -34,8 +34,12 @@ An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks St
 - The community planet API is limited to 5 requests per 10 seconds and reports its own headers; the table is cached for 300 seconds, with the game's WarSeason status as fallback.
 - Front ordering is Terminids (终结族) → Automatons (机器人) → Illuminate (光能族).
 - The helper communicates with the manager as JSON lines on stdin/stdout: one room batch per planet while scanning, then one final metadata line.
-- HD2QD community certification: the v1.10.2 exemption covered the embedded helper executable; later versions must not embed a helper exe.
+- HD2QD community certification: upstream Requirement 5 forbids a plugin to embed a program. This plugin embeds one deliberately (product decision, 2026-12-10).
+- Why the helper stays embedded: Quick Deploy 0.25 and 0.26 have no `host["run_command"]`, so a scan in a process of its own needs the helper there; and the helper is compiled from this repository's own `helper/` source by the same release workflow that builds and attests the plugin — no third-party binary, no `Assembly.Load`, no downloaded code.
+- Requirement 5 still forbids an embedded program, so the community pull request asks the maintainer for a bounded waiver or exception for that one file, and CI may fail until the maintainer rules. The design is kept on purpose, not by oversight; the v1.10.2 exemption covered the same file.
 - Planet-level variant names in Simplified Chinese come from the game's own localisation data, not paraphrases.
+- Mission and map-type data follow upstream V31: the tables carry the seven hashes of game patch 7.2.0, and map type 3 is Megacity / 特大城市.
+- Mission names: a hash the tables do not know is named from the packet's primary objective — upstream's 28-objective fallback — shown in italic and marked as an inference; a mission neither source names can be named by the player, and that name is saved in `mission_names_custom.json` for both languages and kept across updates.
 - Estimate and relay columns are labelled as estimates: the lobby publishes a host coordinate, not a host IP, so no measured host P2P latency exists.
 - Themes, tokens and control styles come from the manager (`Ground900`/`Ground700`, `Grid`, `Ink`, `Muted`, `Yellow`, `Blue`; Ghost/Primary/Chip/Tick). No parallel palette or style set.
 - Short labels carry tooltips; the primary Join action stays visible; reduced-motion settings are respected.
@@ -44,7 +48,7 @@ An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks St
 
 - Name: HD2QD Lobby Browser. The upstream project (QLongYan / HD2LobbyBrowser, MIT) is credited in both docs and the UI.
 - Voice: industrial, utilitarian, game-console — concise and confident, no decorative flourishes.
-- Feature parity with upstream V26–V30 is an explicit commitment; names and data come from upstream or the game, not invented copy.
+- Feature parity with upstream V26–V32 is an explicit commitment; names and data come from upstream or the game, not invented copy. Parity includes naming a mission no table knows: inferred from its primary objective (labelled as such) or typed in by the player and kept locally.
 
 ## Evidence on Hand
 

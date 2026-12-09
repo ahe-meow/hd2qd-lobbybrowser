@@ -8,7 +8,7 @@ scan; if the Steam client is not running, refresh asks you to start it first.
 
 Adapted from [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) by QLongYan (MIT) —
 the lobby scan, the lobby keys and the name tables are that program's, ported to a manager plugin.
-Features are kept in step with upstream; this build carries V26–V30.
+Features are kept in step with upstream; this build carries V26–V32.
 
 ## What it shows
 
@@ -47,6 +47,18 @@ as upstream does; when Steam is not running the list area says so instead. The s
 menu shows live player counts — each sector's total next to its name, each planet's count beside
 it, both warm yellow when anyone is there — and sorts sectors and planets by them, busiest first.
 A background timer keeps those counts fresh, so the menu is right even before a scan.
+
+Upstream V31/V32 additions: the mission tables carry the seven hashes game patch 7.2.0 added,
+and map type 3 is **特大城市 / Megacity** — the name 7.2.0 gives it, where the older data said
+**城市 / City**. A mission hash no table knows is named by the **primary objective** in its lobby
+packet (upstream's fallback, 28 objectives), and such a row shows that name in *italic* with
+**inferred from primary objective** (`按主目标推断`) on hover, so a derived name never passes for
+one a table gave. While the results hold a mission neither a table nor an objective named, a
+**Name unknown missions (N)** button sits between **Mission** and **Map**: it asks for that hash
+in the manager's text box (a card of hashes first, when several are unnamed) and writes the answer
+to `mission_names_custom.json`, applied to the rows at once; the file survives plugin updates, so
+a mission the game adds later reads by the player's own name. A name is saved in the language it
+was typed in and still shows in the other.
 
 The filter row is one line of two groups with a hairline between them: the menus (Planet, Front,
 Scan, Difficulty, Mission, Map, Variant, Region, Presets) and the four toggle buttons (Public,
@@ -215,9 +227,13 @@ Steam's own banner.
 - **Writes:** all in `%USERPROFILE%\.hd2-mod-cli\lobbybrowser\`: `HD2QD.LobbyBrowser.Helper.<version>.exe`,
   written from the DLL's own resource and replaced when the plugin updates; `presets.json`, the
   presets the player saved; `scan.json`, the planets-per-front slider value; `planets.json`, the
-  last planet table and any rate-limit cooldown;
+  last planet table and any rate-limit cooldown; `war_effects.json`, the war's planet effects for
+  the variant menu, with the war id and when they were read;
   `platforms.json`, the host platforms PlayFab named, with when it named them; `location.json`,
-  this PC's approximate latitude/longitude for the room estimates, looked up at most weekly. No log.
+  this PC's approximate latitude/longitude for the room estimates, looked up at most weekly;
+  `mission_names_custom.json`, the mission names the player typed in for hashes no table knows,
+  kept as `{"zh":{"<hash>":"<name>"},"en":{...}}` — deleting that one file loses only the player's
+  own names; the rows fall back to the tables, the objective inference or `Unknown`. No log.
 - **Contacts:** the Steam client on this PC (local); `https://api.helldivers2.dev/api/v1/planets`
   for the planet table (once per five minutes, with the identifying headers that API asks for);
   PlayFab's `974a9` title (`https://974a9.playfabapi.com`) for host platforms, signed in with the
@@ -282,6 +298,13 @@ Steam 的七个地区（AS / NA / EU / OC / SA / ME / AF）共用一个可搜索
 打开插件即自动刷新（同上游）；Steam 未启动时列表区域会直接说明。
 分区 → 星球菜单显示实时在线人数：分区名旁是分区合计，星球旁是各自人数，有人时以暖黄标出，
 分区与星球都按人数从多到少排列；后台定时器保持人数新鲜，未扫描前菜单也是准的。
+上游 V31/V32 增补：任务名表补上 7.2.0 补丁新增的七个哈希；地图类型 3 改叫**特大城市 / Megacity**
+（7.2.0 给的名字，旧数据里是“城市 / City”）。名表不认识的哈希按大厅包里的**主目标**命名（上游的兜底
+逻辑，共 28 个主目标），这类行里的名字以*斜体*显示，悬停写明“按主目标推断”，推导出来的名字不会冒充
+名表里的名字。当前结果里出现名表和主目标都认不出的任务时，筛选行**任务**与**地图**之间会多出
+**命名未识别任务（N）**按钮：它向管理器的输入框要一个名字（有多个未知任务时先给一张哈希卡片），名字写进
+`mission_names_custom.json` 并立刻应用到行上；该文件随插件升级保留，以后游戏新增的任务就能按玩家
+自己的名字读出来。名字按输入时的语言保存，另一种语言也同样显示。
 **预设**把这些条件
 （星球、战线、难度、开关、任务、地图、变种、地区、排序）连同名字存起来，一键套回；存在管理器设置目录下插件自己的文件夹里的
 `presets.json`。每个名字独占一行，**载入**与**删除**就在同一行右侧——预设再多也只占“每套一行”，
@@ -394,9 +417,12 @@ Steam 自己那串 breakpad 文本。
   Steam 的公开大厅列表与大厅数据。不读游戏进程、不读内存、不改游戏文件。
 - **写**：都在管理器设置目录 `%USERPROFILE%\.hd2-mod-cli\lobbybrowser` 下：`HD2QD.LobbyBrowser.Helper.<版本>.exe`
   （来自 DLL 内嵌资源，升级时替换）、`presets.json`（玩家保存的预设）、`scan.json`（每战线扫描星球数）、
-  `planets.json`（上次的星球表与限流冷却）、
+  `planets.json`（上次的星球表与限流冷却）、`war_effects.json`（当前战争的星球效果，供变种菜单用，
+  含战争 id 与读取时间）、
   `platforms.json`（PlayFab 给出的房主平台及时间）、`location.json`（本机大致经纬度，用于房间延迟估算，
-  每周最多查一次）。不写日志。
+  每周最多查一次）、`mission_names_custom.json`（玩家给名表不认识的任务起的名字，形如
+  `{"zh":{"<哈希>":"<名称>"},"en":{...}}`）——删掉这一个文件只会丢掉玩家自己起的名字，行内名字回落到
+  名表、主目标推断或 `未知`。不写日志。
 - **联网**：本机 Steam 客户端（本地）；`https://api.helldivers2.dev/api/v1/planets`（星球表，最多每五分钟一次，
   带该接口要求的标识头）；PlayFab 的 `974a9` 标题（`https://974a9.playfabapi.com`）查房主平台——用 Steam 票据
   登录，每个跨平台房主一次资料请求；`ipinfo.io`（失败则 `ipwho.is`）查本机大致位置，每周最多一次；
