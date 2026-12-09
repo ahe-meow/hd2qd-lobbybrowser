@@ -172,6 +172,87 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>V31/V32: the packet's primary objective, the names inferred from it, and the
+        /// name the player saves for a mission the tables do not know.</summary>
+        static void CheckMissionFeature(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                // an 80-character packet: front 03, difficulty 07, hash 01c642ad, one objective
+                var chars = new char[80];
+                for (var i = 0; i < chars.Length; i++) chars[i] = '0';
+                var fields = new Dictionary<int, string>
+                {
+                    [0] = "f3", [20] = "03", [22] = "07", [52] = "01c642ad", [62] = "01", [64] = "0291dd0a",
+                };
+                foreach (var kv in fields)
+                    for (var i = 0; i < kv.Value.Length; i++) chars[kv.Key + i] = kv.Value[i];
+                var packet = asm.GetType("Hd2Qd.LobbyBrowser.Packet");
+                var parse = packet?.GetMethod("Parse", flags);
+                if (parse == null || parse.GetParameters().Length != 5)
+                    Check("packet carries the primary objective", false, "Packet.Parse(packet, front, difficulty, hash, objective) missing");
+                else
+                {
+                    var args = new[] { (object)new string(chars), 0, 0, "", "" };
+                    parse.Invoke(null, args);
+                    Check("packet carries the primary objective",
+                        (int)args[1] == 3 && (int)args[2] == 7 && (string)args[3] == "01c642ad" && (string)args[4] == "0291dd0a",
+                        "front=" + args[1] + " diff=" + args[2] + " hash=" + args[3] + " objective=" + args[4]);
+                }
+
+                var tables = asm.GetType("Hd2Qd.LobbyBrowser.Tables");
+                var mission = tables?.GetMethod("Mission", flags);
+                var missionFor = tables?.GetMethod("MissionFor", flags);
+                if (missionFor == null || mission == null)
+                    Check("objective infers the mission name", false, "Tables.MissionFor missing");
+                else
+                {
+                    var zh = new[] { (object)"deadbeef", "0291dd0a", "zh-CN", false };
+                    var en = new[] { (object)"deadbeef", "0291dd0a", "en", false };
+                    var known = new[] { (object)"01c642ad", "0291dd0a", "zh-CN", true };
+                    var zhName = (string)missionFor.Invoke(null, zh);
+                    var enName = (string)missionFor.Invoke(null, en);
+                    var knownName = (string)missionFor.Invoke(null, known);
+                    Check("objective infers the mission name",
+                        zhName == "启用石油开采" && (bool)zh[3] && enName == "Enable Oil Extraction" && (bool)en[3]
+                        && knownName == "破坏补给基地" && !(bool)known[3],
+                        zhName + "/" + zh[3] + " " + enName + "/" + en[3] + " " + knownName + "/" + known[3]);
+                }
+
+                var store = asm.GetType("Hd2Qd.LobbyBrowser.MissionNames");
+                var save = store?.GetMethod("Save", flags);
+                var load = store?.GetMethod("Load", flags);
+                if (save == null || load == null || mission == null)
+                    Check("custom mission name round trip", false, "MissionNames.Save/Load missing");
+                else
+                {
+                    var home = Path.Combine(Home(), "missions-" + Guid.NewGuid().ToString("N"));
+                    var error = save.Invoke(null, new object[] { home, "deadbeef", "zh-CN", "测试任务" }) as string;
+                    var path = Path.Combine(home, "lobbybrowser", "mission_names_custom.json");
+                    var text = File.Exists(path) ? File.ReadAllText(path) : "";
+                    var count = (int)load.Invoke(null, new object[] { home });
+                    var zhName = (string)mission.Invoke(null, new object[] { "deadbeef", "zh-CN" });
+                    // a name saved in one language still shows in the other
+                    var enName = (string)mission.Invoke(null, new object[] { "deadbeef", "en" });
+                    var badHash = save.Invoke(null, new object[] { home, "deadbee", "zh-CN", "x" }) as string;
+                    var badName = save.Invoke(null, new object[] { home, "deadbeef", "zh-CN", "   " }) as string;
+                    Check("custom mission name round trip",
+                        error == null && text.Contains("deadbeef") && text.Contains("测试任务") && count > 0
+                        && zhName == "测试任务" && enName == "测试任务",
+                        "saved=" + (error ?? "ok") + " file=" + File.Exists(path) + " merged=" + count
+                        + " zh=" + zhName + " en=" + enName);
+                    Check("custom mission name rejects a bad hash or an empty name", badHash != null && badName != null,
+                        "hash=" + (badHash ?? "accepted") + " name=" + (badName ?? "accepted"));
+                    try { Directory.Delete(home, true); } catch { }
+                }
+            }
+            catch (Exception e)
+            {
+                Check("mission names", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>Select all and invert touch only the rows the search shows — inverting a
         /// search for one item must not flip the rest. Both languages name the two buttons.</summary>
         static void CheckPicker(Assembly asm)
@@ -1424,6 +1505,7 @@ namespace Hd2Qd.Verify
 
             CheckPresets(asm);
             CheckData(asm);
+            CheckMissionFeature(asm);
             CheckPicker(asm);
             CheckPingRoute(asm);
             CheckSteamPings(asm);

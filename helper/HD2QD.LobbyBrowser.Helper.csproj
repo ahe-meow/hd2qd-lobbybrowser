@@ -25,6 +25,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="..\src\Lobby.cs" Link="Lobby.cs" />
+    <Compile Include="..\src\MissionNames.cs" Link="MissionNames.cs" />
     <Compile Include="..\src\Platforms.cs" Link="Platforms.cs" />
     <Compile Include="..\src\Scanner.cs" Link="Scanner.cs" />
     <Compile Include="..\src\Steam.cs" Link="Steam.cs" />

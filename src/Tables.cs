@@ -19,6 +19,10 @@ namespace Hd2Qd.LobbyBrowser
         internal static readonly Dictionary<string, string> MissionZh = new Dictionary<string, string>();
         internal static readonly Dictionary<string, string> MissionEn = new Dictionary<string, string>();
 
+        // V32: a mission hash the game reissued with another scene/objective combination is named
+        // by the primary objective it kept, so a new batch reads as a mission, not "unknown"
+        static readonly Dictionary<string, string[]> ObjNames = new Dictionary<string, string[]>();
+
         // HD2LobbyBrowser V27/V28: the mission's map type comes from its hash; a variant is a
         // planet-level war effect, resolved from the war-state API and named by variant_types.json
         static readonly Dictionary<int, string[]> EnvLabels = new Dictionary<int, string[]>();
@@ -50,6 +54,11 @@ namespace Hd2Qd.LobbyBrowser
                 foreach (var kv in Object("Data.sectors_zh.json")) SectorZh[kv.Key] = kv.Value as string;
                 foreach (var kv in Object("Data.mission_names.json")) MissionZh[kv.Key] = kv.Value as string;
                 foreach (var kv in Object("Data.mission_names_en.json")) MissionEn[kv.Key] = kv.Value as string;
+                foreach (var kv in Object("Data.obj_names.json"))
+                {
+                    var pair = kv.Value as System.Collections.IList;
+                    if (pair != null && pair.Count >= 2) ObjNames[kv.Key] = new[] { pair[0] as string, pair[1] as string };
+                }
                 var env = Object("Data.env_types.json");
                 if (env.TryGetValue("labels", out var labels) && labels is Dictionary<string, object> el)
                     foreach (var kv in el)
@@ -114,8 +123,27 @@ namespace Hd2Qd.LobbyBrowser
         internal static string Mission(string hash, string lang)
         {
             if (string.IsNullOrEmpty(hash)) return "";
-            var table = Words.IsChinese(lang) ? MissionZh : MissionEn;
-            return table.TryGetValue(hash, out var name) ? name : "";
+            var chinese = Words.IsChinese(lang);
+            var table = chinese ? MissionZh : MissionEn;
+            if (table.TryGetValue(hash, out var name)) return name;
+            // a name the player saved in one language is the only name there is: show it in both
+            var other = chinese ? MissionEn : MissionZh;
+            return other.TryGetValue(hash, out name) ? name : "";
+        }
+
+        /// <summary>V32: the tables' own name for the hash, else the one its primary objective
+        /// names (derived, so the row can say where the name came from).</summary>
+        internal static string MissionFor(string hash, string objective, string lang, out bool derived)
+        {
+            derived = false;
+            var name = Mission(hash, lang);
+            if (!string.IsNullOrEmpty(name)) return name;
+            if (!string.IsNullOrEmpty(objective) && ObjNames.TryGetValue(objective, out var pair))
+            {
+                derived = true;
+                return Words.IsChinese(lang) ? pair[0] : pair[1];
+            }
+            return "";
         }
 
         /// <summary>Map types a mission hash can be: one when the table knows it exactly, else
@@ -227,14 +255,16 @@ namespace Hd2Qd.LobbyBrowser
     }
 
     /// <summary>A lobby's mission packet (lobby key 10), as HD2LobbyBrowser reads it: the front's
-    /// number, the difficulty, and the mission hash, at fixed places in the hexadecimal text.</summary>
+    /// number, the difficulty, the mission hash, and the primary objective, at fixed places in
+    /// the hexadecimal text.</summary>
     static class Packet
     {
-        internal static void Parse(string packet, out int front, out int difficulty, out string hash)
+        internal static void Parse(string packet, out int front, out int difficulty, out string hash, out string objective)
         {
             front = 0;
             difficulty = 0;
             hash = "";
+            objective = "";
             if (string.IsNullOrEmpty(packet) || packet.Length < 64 ||
                 !packet.StartsWith("f3", StringComparison.Ordinal)) return;
             int f, d;
@@ -248,6 +278,21 @@ namespace Hd2Qd.LobbyBrowser
             front = f;
             difficulty = d;
             hash = h;
+            objective = Objective(packet);
+        }
+
+        /// <summary>Upstream primary_objective(): byte 62 counts the targets, each 8 hex digits
+        /// from byte 64. The first is the mission's main objective, the same across rooms.</summary>
+        static string Objective(string packet)
+        {
+            if (packet.Length < 72) return "";
+            int count;
+            if (!int.TryParse(packet.Substring(62, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out count)) return "";
+            if (count < 1 || count > 24 || packet.Length < 64 + count * 8) return "";
+            var objective = packet.Substring(64, 8).ToLowerInvariant();
+            foreach (var c in objective)
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+            return objective;
         }
 
         internal static string Front(int number) =>

@@ -476,10 +476,11 @@ namespace Hd2Qd.LobbyBrowser
 
             var packet = Data(lobby, "10");
             int front, difficulty;
-            string hash;
-            Packet.Parse(packet, out front, out difficulty, out hash);
+            string hash, objective;
+            Packet.Parse(packet, out front, out difficulty, out hash, out objective);
             room.Session = !string.IsNullOrEmpty(packet);
             room.MissionHash = hash;
+            room.MissionObjective = objective;
             room.Mission = Tables.Mission(hash, lang);
             room.MissionText = room.Mission != "" ? room.Mission : Words.Get(lang, "unknown_mission");
 

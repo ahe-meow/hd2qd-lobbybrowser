@@ -57,6 +57,7 @@ namespace Hd2Qd.LobbyBrowser
             _host = host;
             _closed = closed;
             _home = host != null && host.TryGetValue("home", out var home) ? home as string : null;
+            MissionNames.Load(_home);          // the player's own mission names, before any row is dressed
             War.Warm(_home);                   // upstream WAR.warm(): variants ready before the first scan
             Live.Warm(_home);                  // upstream STATS.warm(): planet counts for the menu
             Lang = Language.Manager(_home, Words.Lang(host));
@@ -156,6 +157,7 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _scanRangeButton;
         readonly Button _difficulty;
         readonly Button _missionButton;
+        readonly Button _nameUnknown;
         readonly Button _mapButton;
         readonly Button _variantButton;
         readonly Button _regionButton;
@@ -242,6 +244,10 @@ namespace Hd2Qd.LobbyBrowser
             _difficulty.Click += (s, e) => PickDifficulty();
             _missionButton = Farm(Words.Get(lang, "filter_mission_all"), "Ghost");
             _missionButton.Click += (s, e) => PickMissions();
+            // V32: only there while the results hold a mission no name table knows
+            _nameUnknown = Farm(Words.Get(lang, "name_action"), "Ghost");
+            _nameUnknown.Visibility = Visibility.Collapsed;
+            _nameUnknown.Click += (s, e) => NameMissions();
             _mapButton = Farm(Words.Get(lang, "filter_map_all"), "Ghost");
             _mapButton.ToolTip = Words.Get(lang, "map_tip");
             _mapButton.Click += (s, e) => PickMaps();
@@ -273,6 +279,7 @@ namespace Hd2Qd.LobbyBrowser
             bar.Children.Add(_scanRangeButton);
             bar.Children.Add(_difficulty);
             bar.Children.Add(_missionButton);
+            bar.Children.Add(_nameUnknown);
             bar.Children.Add(_mapButton);
             bar.Children.Add(_variantButton);
             bar.Children.Add(_regionButton);
@@ -468,7 +475,8 @@ namespace Hd2Qd.LobbyBrowser
             get
             {
                 var xaml =
-                    "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
+                    "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'" +
+                    " xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
                     "<Grid Height='44'><Grid.ColumnDefinitions>";
                 foreach (var star in Columns)
                     xaml += "<ColumnDefinition Width='" + star.ToString(CultureInfo.InvariantCulture) + "*'/>";
@@ -524,6 +532,16 @@ namespace Hd2Qd.LobbyBrowser
                                 "<TextBlock Text='{Binding FrontText}' FontSize='13'/>" +
                                 "<TextBlock Text='{Binding VariantText}' FontSize='11' Opacity='0.78' TextWrapping='Wrap' TextTrimming='None'/>" +
                                 "</StackPanel>";
+                        continue;
+                    }
+                    if (i == 4)
+                    {
+                        // a name inferred from the objective reads italic, the reason on hover
+                        xaml += "<TextBlock Grid.Column='4' Text='{Binding MissionText}' ToolTip='{Binding MissionTip}'>" +
+                                "<TextBlock.Style><Style TargetType='TextBlock' BasedOn='{StaticResource {x:Type TextBlock}}'>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding IsMissionDerived}' Value='True'>" +
+                                "<Setter Property='FontStyle' Value='Italic'/></DataTrigger></Style.Triggers>" +
+                                "</Style></TextBlock.Style></TextBlock>";
                         continue;
                     }
                     var extra = AlignRight[i] ? " TextAlignment='Right' Margin='0,0,16,0'" : "";
@@ -901,6 +919,100 @@ namespace Hd2Qd.LobbyBrowser
             WatchPopup(_openPopup);
         }
 
+        /// <summary>V32: a mission the tables do not know gets its name from the player — asked
+        /// for directly when there is one, picked from a card when there are several.</summary>
+        void NameMissions()
+        {
+            CloseFloats();
+            var unknown = UnknownMissions().ToList();
+            if (unknown.Count == 0)
+            {
+                UpdateNameButton();
+                return;
+            }
+            if (unknown.Count == 1)
+            {
+                NameMission(unknown[0].Key);
+                return;
+            }
+            var popup = Chrome.Below(_nameUnknown);
+            var rows = new StackPanel { Children = { Chrome.Title(Words.Get(_lang, "mission_name_title")) } };
+            foreach (var group in unknown)
+            {
+                var hash = group.Key;
+                var action = Chrome.Action(Words.Get(_lang, "name_action"), () =>
+                {
+                    popup.IsOpen = false;
+                    NameMission(hash);
+                });
+                var label = Theme.Words(hash, 12, Theme.B("Muted"));
+                label.FontFamily = Theme.Font("Mono");
+                label.Margin = new Thickness(0, 0, 12, 0);
+                var count = Chrome.Note(Words.F(_lang, "mission_count", group.Count()));
+                count.Margin = new Thickness(0, 0, 12, 0);
+                var texts = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+                    Children = { label, count },
+                };
+                var line = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+                DockPanel.SetDock(action, Dock.Right);
+                line.Children.Add(action);
+                line.Children.Add(texts);
+                rows.Children.Add(line);
+            }
+            popup.Child = Theme.Card(rows, 14);
+            popup.IsOpen = true;
+            _openPopup = popup;
+            WatchPopup(popup);
+        }
+
+        /// <summary>One hash named: the manager's text dialog, then the file and every row that
+        /// carries the hash — the filter menu included.</summary>
+        void NameMission(string hash)
+        {
+            if (_askText == null)
+            {
+                SetStatus(Words.Get(_lang, "mission_name_no_dialog"));
+                return;
+            }
+            string typed;
+            try
+            {
+                typed = _askText(Words.Get(_lang, "mission_name_title"), Words.F(_lang, "mission_name_prompt", hash), "");
+            }
+            catch
+            {
+                SetStatus(Words.Get(_lang, "mission_name_no_dialog"));
+                return;
+            }
+            typed = typed != null ? typed.Trim() : "";
+            if (typed == "") return;
+            var error = MissionNames.Save(_home, hash, _lang, typed);
+            if (error != null)
+            {
+                SetStatus(error);
+                return;
+            }
+            foreach (var room in _rooms.Where(r => r.MissionHash == hash)) room.Dress(_lang);
+            UpdateFilterLabels();
+            ShowRows();
+            SetStatus(Words.F(_lang, "mission_named", typed));
+        }
+
+        /// <summary>The missions in hand that neither a table nor an objective named, by hash.</summary>
+        IEnumerable<IGrouping<string, Room>> UnknownMissions() => _rooms
+            .Where(r => r.Session && string.IsNullOrEmpty(r.Mission) && !string.IsNullOrEmpty(r.MissionHash))
+            .GroupBy(r => r.MissionHash).OrderByDescending(g => g.Count());
+
+        /// <summary>The naming button exists only while there is a mission to name.</summary>
+        void UpdateNameButton()
+        {
+            var count = UnknownMissions().Count();
+            _nameUnknown.Content = Words.F(_lang, "mission_name_btn", count);
+            _nameUnknown.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         /// <summary>The presets: the filters in hand saved under a name, and put back with one
         /// click. Each name has its own line, with Load and Delete beside it — a list that grows
         /// costs one line a preset, not two (the user, 2026-11-25).</summary>
@@ -1166,6 +1278,7 @@ namespace Hd2Qd.LobbyBrowser
                 try { _foot?.Invoke(_status.Text, "Muted"); } catch { }
             }
             else SetFoundText(rooms.Count);
+            UpdateNameButton();
         }
 
         /// <summary>V28: the room you are already in has no Join button — it says so instead.</summary>

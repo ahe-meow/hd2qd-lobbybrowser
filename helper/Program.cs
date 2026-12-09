@@ -28,6 +28,7 @@ namespace Hd2Qd.LobbyBrowser
                 var request = Json.Deserialize<Dictionary<string, object>>(Console.In.ReadToEnd());
                 var lang = request != null && request.TryGetValue("lang", out var l) ? l as string : "en";
                 var home = request != null && request.TryGetValue("home", out var h) ? h as string : null;
+                MissionNames.Load(home);          // the player's own mission names, before rooms are dressed
 
                 var filters = request != null && request.TryGetValue("filters", out var f) && f is Dictionary<string, object> d
                     ? Filters.FromJson(d)

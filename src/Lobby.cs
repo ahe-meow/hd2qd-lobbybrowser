@@ -36,6 +36,9 @@ namespace Hd2Qd.LobbyBrowser
         internal double Lat;
         internal double Lon;
         internal string MissionHash;
+        /// <summary>V32: the packet's primary objective, which names a mission the hash table
+        /// does not know yet.</summary>
+        internal string MissionObjective;
         internal string Mission;
         internal string Host = "";
         /// <summary>Unix seconds from Steam's lobby key 18. Kept absolute so the age can be
@@ -65,6 +68,10 @@ namespace Hd2Qd.LobbyBrowser
         public string DifficultyText { get; set; }
         public string MembersText { get; set; }
         public string MissionText { get; set; }
+        /// <summary>V32: the name came from the primary objective, not from a name table, so the
+        /// cell says where it came from.</summary>
+        public bool IsMissionDerived { get; set; }
+        public string MissionTip { get; set; }
         public string RegionText { get; set; }
         public string HostText { get; set; }
         string _ageText;
@@ -116,6 +123,11 @@ namespace Hd2Qd.LobbyBrowser
             DifficultyText = Difficulty > 0 ? Words.F(lang, "diff_n", Difficulty) : "—";
             MembersText = Members + "/" + (Limit > 0 ? Limit : 4);
             RegionText = string.IsNullOrEmpty(Region) ? Words.Get(lang, "no_host") : Tables.RegionName(Region, lang);
+            // resolved every time: a name saved later, or another language, shows without a rescan
+            bool derived;
+            Mission = Tables.MissionFor(MissionHash, MissionObjective, lang, out derived);
+            IsMissionDerived = derived;
+            MissionTip = derived ? Words.Get(lang, "mission_derived") : "";
             MissionText = !string.IsNullOrEmpty(Mission) ? Mission
                 : Session ? Words.Get(lang, "unknown_mission") : "";
             HostText = Host != "" ? Host : Words.Get(lang, "no_host");
@@ -175,6 +187,7 @@ namespace Hd2Qd.LobbyBrowser
             ["lat"] = Lat,
             ["lon"] = Lon,
             ["missionHash"] = MissionHash ?? "",
+            ["missionObjective"] = MissionObjective ?? "",
             ["mission"] = Mission ?? "",
             ["mapTypes"] = MapTypes.ConvertAll(t => (object)t),
             ["variants"] = Variants.ConvertAll(v => (object)v),
@@ -205,6 +218,7 @@ namespace Hd2Qd.LobbyBrowser
             room.Lat = Decimal(d, "lat");
             room.Lon = Decimal(d, "lon");
             room.MissionHash = Text(d, "missionHash");
+            room.MissionObjective = Text(d, "missionObjective");
             room.Mission = Text(d, "mission");
             if (d.TryGetValue("mapTypes", out var maps) && maps is System.Collections.IList mapList)
                 foreach (var m in mapList) if (m != null) room.MapTypes.Add(Convert.ToInt32(m, CultureInfo.InvariantCulture));

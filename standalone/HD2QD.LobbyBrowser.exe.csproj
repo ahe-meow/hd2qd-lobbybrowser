@@ -36,6 +36,7 @@
     <Compile Include="..\src\Live.cs" Link="Live.cs" />
     <Compile Include="..\src\Language.cs" Link="Language.cs" />
     <Compile Include="..\src\Lobby.cs" Link="Lobby.cs" />
+    <Compile Include="..\src\MissionNames.cs" Link="MissionNames.cs" />
     <Compile Include="..\src\Picker.cs" Link="Picker.cs" />
     <Compile Include="..\src\Ping.cs" Link="Ping.cs" />
     <Compile Include="..\src\Presets.cs" Link="Presets.cs" />
