@@ -1670,6 +1670,7 @@ namespace Hd2Qd.LobbyBrowser
                 .ContinueWith(task => dispatcher.BeginInvoke((Action)(() =>
             {
                 if (round != _pingRound || task.IsFaulted) return;
+                if (_closed) return;          // the page is gone: no status bar to rewrite
                 var byRegion = task.Result.Item1;
                 var here = task.Result.Item2;
                 foreach (var room in _rooms)

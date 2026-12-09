@@ -175,15 +175,23 @@ namespace Hd2Qd.Verify
                 else
                 {
                     var real = (Func<string, string>)(name => (string)read.Invoke(null, new object[] { name }));
-                    loadAll.Invoke(null, new object[] { (Func<string, string>)(name => name == "Data.planets.json" ? "{" : real(name)) });
-                    var planet1 = (string)planet.Invoke(null, new object[] { 1, "en" });
-                    var sector1 = (string)sector.Invoke(null, new object[] { 1, "en" });
-                    var named = (string)mission.Invoke(null, new object[] { "c17a6e70", "en" });
-                    var map = Map3();
-                    Check("tables survive a broken planet table",
-                        planet1 == "" && sector1 == "" && named == "Spread Democracy" && map == "特大城市/Megacity",
-                        "planet=" + planet1 + " sector=" + sector1 + " mission=" + named + " map=" + map);
-                    loadAll.Invoke(null, new object[] { real });     // restore for the checks that follow
+                    try
+                    {
+                        loadAll.Invoke(null, new object[] { (Func<string, string>)(name => name == "Data.planets.json" ? "{" : real(name)) });
+                        var planet1 = (string)planet.Invoke(null, new object[] { 1, "en" });
+                        var sector1 = (string)sector.Invoke(null, new object[] { 1, "en" });
+                        var named = (string)mission.Invoke(null, new object[] { "c17a6e70", "en" });
+                        var map = Map3();
+                        Check("tables survive a broken planet table",
+                            planet1 == "" && sector1 == "" && named == "Spread Democracy" && map == "特大城市/Megacity",
+                            "planet=" + planet1 + " sector=" + sector1 + " mission=" + named + " map=" + map);
+                    }
+                    finally
+                    {
+                        loadAll.Invoke(null, new object[] { real });   // every later check reads the real tables
+                    }
+                    var restored = (string)planet.Invoke(null, new object[] { 1, "en" });
+                    Check("the real planet table answers again", !string.IsNullOrEmpty(restored), restored);
                 }
                 var map3 = Map3();
                 Check("map type 3 is a megacity", map3 == "特大城市/Megacity", map3);

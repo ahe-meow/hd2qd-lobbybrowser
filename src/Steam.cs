@@ -472,7 +472,7 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
-        internal Room Read(ulong lobby, string lang, int now)
+        internal Room Read(ulong lobby, int now)
         {
             var room = new Room { Lobby = lobby };
             var planet = Data(lobby, "12");

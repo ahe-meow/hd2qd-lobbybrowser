@@ -83,7 +83,7 @@ namespace Hd2Qd.LobbyBrowser
                 var read = new List<Room>(ids.Count);
                 foreach (var id in ids)
                 {
-                    try { read.Add(steam.Read(id, lang, now)); }
+                    try { read.Add(steam.Read(id, now)); }
                     catch { }                             // a lobby closed between the list and the read
                 }
                 var matched = read.Where(r => Match(r, filters)).ToList();
