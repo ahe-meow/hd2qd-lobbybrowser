@@ -8,7 +8,7 @@ namespace Hd2Qd.LobbyBrowser
 {
     /// <summary>One public lobby, read from Steam's lobby data (the keys HD2LobbyBrowser reads:
     /// 12 planet, 17 difficulty, 21 region, 19 privacy, 10 mission packet, 8 SOS, 18 created,
-    /// 3 host, 16 front). It travels between the helper process and this one as a dictionary of
+    /// 3 host, 16 front). It travels between the scan process and this one as a dictionary of
     /// strings and numbers (ToJson/FromJson).</summary>
     internal sealed class Room : INotifyPropertyChanged
     {
@@ -97,7 +97,7 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>V28: the lobby this player is in, pinned to the top and tinted gold.</summary>
         public bool IsMine { get; set; }
 
-        /// <summary>The four row switches, shared by the helper before it sends a batch and by
+        /// <summary>The four row switches, shared by the scan process before it sends a batch and by
         /// the window when a switch changes: the same room must survive in both places.</summary>
         internal bool MatchesToggles(bool publicOnly, bool hideNoSession, bool hideFull, bool sosOnly) =>
             (!publicOnly || Privacy == 0) &&
@@ -316,14 +316,14 @@ namespace Hd2Qd.LobbyBrowser
         internal string Self = "0";
 
         /// <summary>V28: the lobby this player is already in, read from Steam rich presence by
-        /// the helper before it stops. Empty when the player is not in a lobby.</summary>
+        /// the scan process before it stops. Empty when the player is not in a lobby.</summary>
         internal string SelfLobby = "";
 
-        /// <summary>Steam's own relay latency (ms) per region, measured by the helper while its
+        /// <summary>Steam's own relay latency (ms) per region, measured by the scan process while its
         /// Steam session was up. Empty when Steam had no ping data — those regions use ICMP.</summary>
         internal Dictionary<string, int> SteamPings = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Per-lobby platform and host name, sent in the final helper message (rooms now
+        /// <summary>Per-lobby platform and host name, sent in the final scan message (rooms now
         /// arrive in batches while the scan runs). Keyed by lobby ID; "platform" is steam/psn/xbox
         /// and "host" the name PlayFab or Steam gave, both empty when not known.</summary>
         internal Dictionary<string, Dictionary<string, string>> Platforms =

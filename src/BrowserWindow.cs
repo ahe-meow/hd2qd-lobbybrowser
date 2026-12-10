@@ -189,7 +189,7 @@ namespace Hd2Qd.LobbyBrowser
         string _note;
         int _skipped;                          // planets Steam never answered, said in the status
         int _pingRound;
-        volatile Process _scanProcess;         // the helper of the scan in flight, to end with the tab
+        volatile Process _scanProcess;         // the scan process in flight, to end with the tab
         volatile bool _closed;                 // the page is gone: touch no UI, end the scan
 
         LobbyShell _shell;
@@ -1240,7 +1240,7 @@ namespace Hd2Qd.LobbyBrowser
             (!string.IsNullOrEmpty(room.Region) && _regions.Contains(room.Region.Trim().ToUpperInvariant()));
         bool MatchesDifficulty(Room room) => _difficulties.Count == 0 || _difficulties.Contains(room.Difficulty);
 
-        /// <summary>Fold a helper batch into the rows already on screen. A lobby seen twice keeps
+        /// <summary>Fold a scan batch into the rows already on screen. A lobby seen twice keeps
         /// one row, keyed by its Steam lobby id, so late or overlapping batches never duplicate it.</summary>
         internal static void MergeRooms(List<Room> target, IEnumerable<Room> incoming)
         {
@@ -1311,7 +1311,7 @@ namespace Hd2Qd.LobbyBrowser
         }
 
         /// <summary>Stop the scan's animations and the age clock when the window closes or the
-        /// body is rebuilt for another language; the helper of a scan in flight goes with it,
+        /// body is rebuilt for another language; the scan process in flight goes with it,
         /// and Finish learns from _closed that there is no UI left to speak to.</summary>
         internal void Stop()
         {
@@ -1516,7 +1516,7 @@ namespace Hd2Qd.LobbyBrowser
             }
             _busy = true;
             _refresh.IsEnabled = false;
-            // a new scan empties the table; batches refill it as the helper reads each planet
+            // a new scan empties the table; batches refill it as the scan process reads each planet
             _rooms = new List<Room>();
             _list.ItemsSource = null;
             SetProgress("steam", 0, 0, null, lang);
@@ -1572,7 +1572,7 @@ namespace Hd2Qd.LobbyBrowser
                     (batch, planet, selfLobby) => dispatcher.BeginInvoke((Action)(() =>
                     {
                         if (_closed) return;
-                        // the helper knows only lobby data: the manager adds the table-derived
+                        // the scan process knows only lobby data: the manager adds the table-derived
                         // map types, the planet-level variants and this language's words
                         var effects = War.Cached();
                         foreach (var room in batch)
@@ -1638,7 +1638,7 @@ namespace Hd2Qd.LobbyBrowser
             _skipped = result.Skipped;        // planets Steam never answered, said in the status
             _note = note;
             // V26/V27: map types come from the mission hash; variants are planet-level war
-            // effects. Both are computed here, in the manager, so the helper's Steam session
+            // effects. Both are computed here, in the manager, so the scan process's Steam session
             // stays short and the HTTP stays out of it (Live.cs's design constraint).
             _effects = War.Cached();
             var effects = _effects;

@@ -16,11 +16,11 @@ List the public Helldivers 2 lobbies with the facts needed to choose one — pla
 
 ## Positioning
 
-An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks Steam for lobbies planet by planet in a short-lived helper process rather than making one worldwide query, keeps filter choices across sessions as presets, and uses Steam's own lobby invitation URI to join. The game's matchmaking offers no equivalent choice.
+An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks Steam for lobbies planet by planet in a short-lived scan process rather than making one worldwide query, keeps filter choices across sessions as presets, and uses Steam's own lobby invitation URI to join. The game's matchmaking offers no equivalent choice.
 
 ## Operating Context
 
-- Opens as a tab of the HD2QD manager (0.25.0 and later); older managers and the single-file program open it in its own window.
+- Opens as a tab of the HD2QD manager (0.27.0 and later); the single-file program opens it in its own window. A manager before 0.27.0 opens the window but says the scan needs 0.27.0.
 - Opens idle; the player clicks Refresh. The Steam client must be running and signed in.
 - A scan opens a brief Steam session, so Steam shows Helldivers 2 as running for those seconds and then stops showing it.
 - Settings and presets live as JSON files in the plugin's folder in the manager's settings directory (`presets.json`, `scan.json`, `planets.json`, `war_effects.json`, `platforms.json`, `location.json`, `mission_names_custom.json`).
@@ -33,10 +33,9 @@ An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks St
 - Join uses only `steam://joinlobby/553850/<lobby>/<host>`; direct game launch and the EAC route were tested and rejected.
 - The community planet API is limited to 5 requests per 10 seconds and reports its own headers; the table is cached for 300 seconds, with the game's WarSeason status as fallback.
 - Front ordering is Terminids (终结族) → Automatons (机器人) → Illuminate (光能族).
-- The helper communicates with the manager as JSON lines on stdin/stdout: one room batch per planet while scanning, then one final metadata line.
-- HD2QD community certification: upstream Requirement 5 forbids a plugin to embed a program. This plugin embeds one deliberately (product decision, 2026-12-10).
-- Why the helper stays embedded: Quick Deploy 0.25 and 0.26 have no `host["run_command"]`, so a scan in a process of its own needs the helper there; and the helper is compiled from this repository's own `helper/` source by the same release workflow that builds and attests the plugin — no third-party binary, no `Assembly.Load`, no downloaded code.
-- Requirement 5 still forbids an embedded program, so the community pull request asks the maintainer for a bounded waiver or exception for that one file, and CI may fail until the maintainer rules. The design is kept on purpose, not by oversight; the v1.10.2 exemption covered the same file.
+- The scan process communicates with the manager as JSON lines on stdin/stdout: one room batch per planet while scanning, then one final metadata line.
+- HD2QD community certification: upstream Requirement 5 forbids a plugin to embed a program, and this plugin embeds none — no `.exe`/`.dll` resource and no run-time `Assembly.Load`.
+- The scan runs in a process of its own: from Quick Deploy 0.27.0, `host["run_command"]` runs the plugin's `scan` command in the manager's own program started again without a window; the stand-alone build restarts itself with `--scan`. Steam's Stop ends that child, not the manager.
 - Planet-level variant names in Simplified Chinese come from the game's own localisation data, not paraphrases.
 - Mission and map-type data follow upstream V31: the tables carry the seven hashes of game patch 7.2.0, and map type 3 is Megacity / 特大城市.
 - Mission names: a hash the tables do not know is named from the packet's primary objective — upstream's 28-objective fallback — shown in italic and marked as an inference; a mission neither source names can be named by the player, and that name is saved in `mission_names_custom.json` for both languages and kept across updates.

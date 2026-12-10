@@ -17,7 +17,7 @@ namespace Hd2Qd.LobbyBrowser
     /// published, so the region is the closest a client can get.
     ///
     /// Preferred source: Steam's own ISteamNetworkingUtils measurement, brought back from the
-    /// short-lived scan helper while its Steam session was up. It is a real measurement Steam
+    /// short-lived scan process while its Steam session was up. It is a real measurement Steam
     /// makes to its relays, not a local handshake. Regions Steam could not measure fall back to
     /// ICMP here (sdr_pops.json, iphlpapi, no administrator rights), cached five minutes.
     ///

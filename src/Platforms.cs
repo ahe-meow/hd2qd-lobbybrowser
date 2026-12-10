@@ -16,9 +16,9 @@ namespace Hd2Qd.LobbyBrowser
     /// `testament_backing_platform` says 0 = PlayStation, 1 = Steam, 4 = Xbox.
     ///
     /// Reading it needs a PlayFab entity token, which needs a Steam session ticket — so this runs
-    /// in the helper, with the ticket taken before SteamAPI_Shutdown (the ticket outlives the
+    /// in the scan process, with the ticket taken before SteamAPI_Shutdown (the ticket outlives the
     /// session; the interface does not). Answers are kept 30 minutes (5 minutes for a host with no
-    /// profile) in a file beside the helper, so a refresh asks only about new hosts.
+    /// profile) in a file in the settings folder, so a refresh asks only about new hosts.
     ///
     /// It runs after the Steam session is closed, so the seconds Steam shows the game as running
     /// do not grow by a single PlayFab round trip.</summary>

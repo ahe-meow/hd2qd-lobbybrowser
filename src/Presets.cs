@@ -95,8 +95,8 @@ namespace Hd2Qd.LobbyBrowser
             d.TryGetValue(key, out var v) && v is bool b ? b : fallback;
     }
 
-    /// <summary>The presets on disk: the manager's settings folder keeps them beside the helper
-    /// (a plugin's own files live there), a JSON array written whole, never a database.</summary>
+    /// <summary>The presets on disk: the manager's settings folder keeps them in the plugin's own
+    /// folder (a plugin's own files live there), a JSON array written whole, never a database.</summary>
     internal static class Presets
     {
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };

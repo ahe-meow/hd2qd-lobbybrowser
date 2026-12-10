@@ -1,10 +1,10 @@
 # HD2QD Lobby Browser
 
 A plugin of [HD2 Mod Quick Deploy](https://github.com/pat-pat-patrick/hd2-mod-cli): the public
-lobbies of Helldivers 2, listed **as a tab of the manager's window** (Quick Deploy 0.25.0 and
-later), so you pick the one you join instead of the game's random matchmaking. Older managers and
-the single-file program still open it in a window of its own. It opens idle: click **Refresh** to
-scan; if the Steam client is not running, refresh asks you to start it first.
+lobbies of Helldivers 2, listed **as a tab of the manager's window** (Quick Deploy 0.27.0 and
+later), so you pick the one you join instead of the game's random matchmaking. The single-file
+program opens the same list in a window of its own. It opens idle: click **Refresh** to scan; if
+the Steam client is not running, refresh asks you to start it first.
 
 Adapted from [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) by QLongYan (MIT) —
 the lobby scan, the lobby keys and the name tables are that program's, ported to a manager plugin.
@@ -106,10 +106,10 @@ two. Hosts whose published coordinates coincide legitimately show the same numbe
 not publish a host IP, so this is not a measured round trip to the host and never pretends to be.
 The column is labelled **Relay** and its tooltip says so plainly: it is the latency to Steam's relay
 for the lobby's region, **not** the P2P round trip to the host that the game displays. The two are
-not comparable — an accelerator speeds up the game process, not the separate scan helper or the
+not comparable — an accelerator speeds up the game process, not the separate scan process or the
 Steam client, so switching it on does not move this column.
 
-The short-lived scan helper calls Steamworks `ISteamNetworkingUtils` (`InitRelayNetworkAccess`,
+The short-lived scan process calls Steamworks `ISteamNetworkingUtils` (`InitRelayNetworkAccess`,
 `GetDirectPingToPOP` / `GetPingToDataCenter`, `GetPOPList`) while its Steam session is up and brings
 the regional measurements back with the scan. A local TCP handshake or an accelerator accepting
 connections locally cannot fake a 0/1 ms value here. This PC's location comes from one cached
@@ -129,7 +129,7 @@ The **platform** column is the original's PlayFab lookup: a crossplay lobby name
 PlayFab entity id (lobby key 3), and that id's public profile object `testament_backing_platform`
 says 0 = PlayStation, 1 = Steam, 4 = Xbox (its `testament_platform_user_name` fills the host name).
 A lobby with crossplay off is Steam by definition and is never asked about. The lookups run in the
-helper **after** its Steam session has closed — the session ticket it needs is taken first, and the
+scan process **after** its Steam session has closed — the session ticket it needs is taken first, and the
 ticket outlives the session — for at most eight seconds a scan, with answers kept 30 minutes in
 `platforms.json`. The **privacy** column is the lobby's own key 19: public, friends, private.
 
@@ -145,7 +145,7 @@ longer ban:
 
 > 12 个星球上共 465 个房间。· 星球表被限流，约 07:51:27 后恢复；本次用上次读到的星球表。
 
-The table is read in the manager, not in the helper, so the scan itself makes no request but
+The table is read in the manager, not in the scan process, so the scan itself makes no request but
 Steam's.
 
 The window speaks **HD2QD's own language**: the manager gives a tag when it opens the window, and
@@ -190,9 +190,11 @@ there is no Windows title bar or status bar. It opens the same window, reads the
 1. Build it (below) or take `HD2QD.LobbyBrowser.dll` from a release.
 2. In HD2 Mod Quick Deploy: **Plugins** page (the jigsaw piece beside the gear) → **Add plugin…**,
    or `hd2qd plugin-add <file>`.
-3. Needs manager 0.15.0 or later (plugin Api 2), the Steam client signed in, and Helldivers 2
-   installed — the plugin's helper program loads the game's own `steam_api64.dll` to talk to the
-   Steam client (never the manager: see below).
+3. Needs manager 0.27.0 or later (plugin Api 2), the Steam client signed in, and Helldivers 2
+   installed — the scan runs in a process the manager starts with `host["run_command"]`, and that
+   process loads the game's own `steam_api64.dll` to talk to the Steam client (never the manager:
+   see below). A manager before 0.27.0 has no `run_command`: the window opens and says which
+   version the scan needs instead of scanning.
 
 ## Why the scan runs in another process
 
@@ -204,17 +206,18 @@ game for that reason.
 A plugin lives in the manager's process, so the same call would put HD2 Mod Quick Deploy itself
 on that list — closing the game would close the manager, its deploy and this window.
 
-So the manager never touches Steamworks. The DLL carries a small program of its own,
-`HD2QD.LobbyBrowser.Helper.exe` (64-bit, .NET Framework, embedded in the DLL), writes it to the
-manager's settings folder on first use and starts it for each scan. It is the helper that Steam
-knows as Helldivers 2, and it lives for one scan: at worst, a Stop ends a scan, and the next
-Refresh starts another.
+So the manager never touches Steamworks. It starts the scan in a process of its own: from Quick
+Deploy 0.27.0, `host["run_command"]` runs this plugin's `scan` command in the manager's own
+program, started again without a window. The DLL embeds no program and writes none to disk. That
+scan process is what Steam knows as Helldivers 2, and it lives for one scan: at worst, a Stop
+ends a scan, and the next Refresh starts another. The stand-alone program does the same by
+restarting itself with `--scan`.
 
 **Steam still shows the game as running while a scan runs** — ten seconds or so. That is what
 initialising Steamworks *means*: the lobby list has no read-only door (the same call is what Steam
 idlers use to make a game look played). Only two things are ours to choose: how long the session
 lives, and what pays for it. So the session covers the lobby requests alone — the planet table is
-read before Steam is started — and it is the helper, never the manager, that a Stop ends. The
+read before Steam is started — and it is the scan process, never the manager, that a Stop ends. The
 Refresh button's tip says as much, and a scan ended that way reports it in one line instead of
 Steam's own banner.
 
@@ -224,8 +227,7 @@ Steam's own banner.
   `steam_api64.dll` in the game's `bin` folder — or the path in the `HD2_STEAM_API` environment
   variable. Then Steam's public lobby list and lobby data through that DLL. Not the game, not its
   memory, not its files.
-- **Writes:** all in `%USERPROFILE%\.hd2-mod-cli\lobbybrowser\`: `HD2QD.LobbyBrowser.Helper.<version>.exe`,
-  written from the DLL's own resource and replaced when the plugin updates; `presets.json`, the
+- **Writes:** all in `%USERPROFILE%\.hd2-mod-cli\lobbybrowser\`: `presets.json`, the
   presets the player saved; `scan.json`, the planets-per-front slider value; `planets.json`, the
   last planet table and any rate-limit cooldown; `war_effects.json`, the war's planet effects for
   the variant menu, with the war id and when they were read;
@@ -254,8 +256,10 @@ build.bat            :: or: dotnet build src\HD2QD.LobbyBrowser.csproj -c Releas
 ```
 
 `release\HD2QD.LobbyBrowser.dll` is the plugin and `release\HD2QD.LobbyBrowser.exe` is the same
-window as a standalone program: both one file, .NET Framework 4.8, nothing beside them. Both
-embed the helper and write it out on first scan. `tests\Verify.exe <dll>` checks the DLL against
+window as a standalone program: both one file, .NET Framework 4.8, nothing beside them. Neither
+carries a program of its own: the plugin's scan runs in the manager's `run_command` child, the
+stand-alone build restarts itself with `--scan`. The next release (1.12.0) is the first built
+this way. `tests\Verify.exe <dll>` checks the DLL against
 the plugin contract of
 [docs/plugin-authors.md](https://github.com/ahe-meow/hd2qd-plugins/blob/main/docs/plugin-authors.md);
 `--offline` skips the live scan, `--window` opens the window and writes `window.png`.
@@ -326,10 +330,10 @@ Steam 的七个地区（AS / NA / EU / OC / SA / ME / AF）共用一个可搜索
 按两地距离增减。房主公布的坐标相同，数值自然相同——大厅不公布房主 IP，这不是到房主的实测往返，
 `≈` 就是"地理估算"的标记，不冒充实测值。
 列头写作**中继**并在悬停提示里讲明：这是到大厅所在地区 Steam 中继的延迟，**不是**游戏里显示的你到房主的
-P2P 往返延迟，两者不能对比。加速器加速的是游戏进程，不是独立的扫描 helper 或 Steam 客户端；
+P2P 往返延迟，两者不能对比。加速器加速的是游戏进程，不是独立的扫描进程或 Steam 客户端；
 开关加速器不会改变这一列。
 
-短命的扫描 helper 在 Steam 会话仍开着时调用 Steamworks `ISteamNetworkingUtils`
+短命的扫描进程在 Steam 会话仍开着时调用 Steamworks `ISteamNetworkingUtils`
 （`InitRelayNetworkAccess`、`GetDirectPingToPOP` / `GetPingToDataCenter`、`GetPOPList`），把区域实测值随扫描结果带回。
 本地 TCP 握手或加速器在本地先 accept 连接都造不出 0/1ms 的假值。本机位置来自每周最多一次的缓存查询
 （`ipinfo.io`，失败则 `ipwho.is`），存在 `location.json`；两个服务都不可用时退回纯区域实测值。
@@ -342,7 +346,7 @@ Steam 没测到的区域才回退到原项目的办法：对 `sdr_pops.json` 节
 
 **平台**列用的是原项目的 PlayFab 查询：跨平台房间用 PlayFab 实体 id 标识房主（大厅键 3），该 id 的公开资料对象
 `testament_backing_platform` 给出 0=PlayStation、1=Steam、4=Xbox（`testament_platform_user_name` 顺带补上房主名）。
-关闭跨平台的房间本身就是 Steam 房，不做查询。查询在 helper **关闭 Steam 会话之后**进行（需要的 Steam 票据在关闭前
+关闭跨平台的房间本身就是 Steam 房，不做查询。查询在扫描进程 **关闭 Steam 会话之后**进行（需要的 Steam 票据在关闭前
 取好，票据不会随会话失效），每次扫描最多八秒，答案在 `platforms.json` 里保留 30 分钟。**隐私**列是大厅自己的键 19：
 公开 / 好友 / 私密。
 
@@ -368,7 +372,7 @@ Steam 没测到的区域才回退到原项目的办法：对 `sdr_pops.json` 节
 
 > 12 个星球上共 465 个房间。· 星球表被限流，约 07:51:27 后恢复；本次用上次读到的星球表。
 
-星球表在管理器里读、不在 helper 里读，所以扫描本身除 Steam 外不发任何请求。
+星球表在管理器里读、不在扫描进程里读，所以扫描本身除 Steam 外不发任何请求。
 
 扫描结果现在**逐星球出现**：每个星球的大厅数据一返回，这个星球的房间就加进列表，不再等到全部
 结束才一次性显示。因此前几行会明显更早出现——扫描进行中列表持续生长，进度条照常推进。代价是
@@ -387,8 +391,10 @@ DLL。标题栏和边框由程序按插件同款主题自绘，没有 Windows �
 1. 自行构建（见下），或从 release 取 `HD2QD.LobbyBrowser.dll`。
 2. 在 HD2 Mod Quick Deploy 的**插件**页（齿轮旁的拼图按钮）点“添加插件…”，或
    `hd2qd plugin-add <文件>`。
-3. 需要管理器 0.15.0 以上（插件 Api 2）、Steam 客户端已登录、已安装《绝地潜兵2》——由插件的
-   助手程序加载游戏自带的 `steam_api64.dll` 与 Steam 客户端通信（管理器本身不加载，见下）。
+3. 需要管理器 0.27.0 以上（插件 Api 2）、Steam 客户端已登录、已安装《绝地潜兵2》——扫描在管理器
+   用 `host["run_command"]` 启动的子进程里进行，由它加载游戏自带的 `steam_api64.dll` 与 Steam
+   客户端通信（管理器本身不加载，见下）。0.27.0 之前的管理器没有 `run_command`：窗口照常打开，
+   扫描处改为提示所需版本。
 
 ## 为什么扫描放在另一个进程里
 
@@ -399,15 +405,16 @@ Steamworks，所以关游戏时它也被关掉了。
 插件运行在管理器的进程里，同样的调用会把 **HD2 Mod Quick Deploy 自己**写进那份名单——于是关游戏
 就连带关掉管理器、正在进行的部署和这个窗口。
 
-所以管理器不碰 Steamworks：DLL 里带着一个自己的小程序 `HD2QD.LobbyBrowser.Helper.exe`
-（64 位 .NET Framework，作为资源嵌在 DLL 内），首次使用时写到管理器的设置目录，每次扫描启动一次。
-被 Steam 认作《绝地潜兵2》的是这个助手，它只活一次扫描：最坏情况是点“停止”时这次扫描被结束，
-再点刷新就重来。
+所以管理器不碰 Steamworks：扫描放在一个独立进程里——从 Quick Deploy 0.27.0 起，管理器的
+`host["run_command"]` 会把本插件的 `scan` 命令交给管理器自己的程序、以无窗口方式再起一份来执行。
+DLL 不内嵌任何程序，也不向磁盘写任何程序。被 Steam 认作《绝地潜兵2》的是这个扫描子进程，它只活
+一次扫描：最坏情况是点“停止”时这次扫描被结束，再点刷新就重来。独立版同理：它用 `--scan` 参数
+重启自己。
 
 **扫描期间 Steam 仍会把游戏显示为“运行中”**，大约十秒。这是“初始化 Steamworks”这个动作本身的含义——
 大厅列表没有只读通道（Steam 挂机工具正是靠这一点让游戏看起来在运行）。能选的只有两件事：会话活多久、
 由谁承担后果。所以会话只覆盖取大厅的那几秒——星球表在启动 Steam 之前就读好了——而被“停止”结束的
-永远是助手，不是管理器。刷新的悬停提示写明了这一点；这样被结束的扫描只会显示一行说明，而不是
+永远是扫描进程，不是管理器。刷新的悬停提示写明了这一点；这样被结束的扫描只会显示一行说明，而不是
 Steam 自己那串 breakpad 文本。
 
 ## 读写与联网
@@ -415,8 +422,7 @@ Steam 自己那串 breakpad 文本。
 - **读**：`HKCU\Software\Valve\Steam`（`SteamPath`）与 `libraryfolders.vdf`，只为找到游戏
   `bin` 目录里的 `steam_api64.dll`（也可用环境变量 `HD2_STEAM_API` 指定）。随后通过该 DLL 读取
   Steam 的公开大厅列表与大厅数据。不读游戏进程、不读内存、不改游戏文件。
-- **写**：都在管理器设置目录 `%USERPROFILE%\.hd2-mod-cli\lobbybrowser` 下：`HD2QD.LobbyBrowser.Helper.<版本>.exe`
-  （来自 DLL 内嵌资源，升级时替换）、`presets.json`（玩家保存的预设）、`scan.json`（每战线扫描星球数）、
+- **写**：都在管理器设置目录 `%USERPROFILE%\.hd2-mod-cli\lobbybrowser` 下：`presets.json`（玩家保存的预设）、`scan.json`（每战线扫描星球数）、
   `planets.json`（上次的星球表与限流冷却）、`war_effects.json`（当前战争的星球效果，供变种菜单用，
   含战争 id 与读取时间）、
   `platforms.json`（PlayFab 给出的房主平台及时间）、`location.json`（本机大致经纬度，用于房间延迟估算，
@@ -441,7 +447,8 @@ build.bat            :: 或：dotnet build src\HD2QD.LobbyBrowser.csproj -c Rele
 ```
 
 `release\HD2QD.LobbyBrowser.dll` 是插件，`release\HD2QD.LobbyBrowser.exe` 是同一窗口的独立程序：
-两者均为单文件、.NET Framework 4.8，旁边不需要任何其他文件，都内嵌助手程序并在首次扫描时释放。
+两者均为单文件、.NET Framework 4.8，旁边不需要任何其他文件，也都不带自己的程序——插件的扫描跑在
+管理器的 `run_command` 子进程里，独立版用 `--scan` 重启自己。
 `tests\Verify.exe <dll>` 按
 [docs/plugin-authors.md](https://github.com/ahe-meow/hd2qd-plugins/blob/main/docs/plugin-authors.md)
 检查契约；`--offline` 跳过真实扫描，`--window` 打开窗口并写出 `window.png`。

@@ -13,8 +13,9 @@ namespace Hd2Qd.Verify
 {
     /// <summary>Checks a built plugin against the contract in docs/plugin-authors.md of
     /// hd2qd-plugins, then runs one live scan through its own Run command. Usage:
-    /// Verify.exe &lt;HD2QD.*.dll&gt; [--offline|--scan]; --offline skips the live scan, --scan
-    /// runs the scan command here and prints the lines it wrote, nothing else.</summary>
+    /// Verify.exe &lt;HD2QD.*.dll&gt; [--offline|--scan|--run-scan]; --offline skips the live scan,
+    /// --scan runs the scan command here and prints the lines it wrote, nothing else,
+    /// --run-scan calls the plugin's public Run("scan") entry point and exits with its code.</summary>
     static class Verify
     {
         static int _failed;
@@ -91,6 +92,18 @@ namespace Hd2Qd.Verify
             foreach (var line in answer.ToString().Split('\n'))
                 if (line.Length > 0) Console.WriteLine(line);
             return code;
+        }
+
+        /// <summary>The scan through the plugin's real entry point: Plugin.Run("scan", …) in this
+        /// process, with the request on standard input — the call run_command makes in the
+        /// manager's child, not a stand-in for it. Exits with the command's own return code.</summary>
+        static int RunScanHere(string dll)
+        {
+            var asm = Assembly.LoadFrom(dll);
+            var plugin = asm.GetType("Hd2Qd.LobbyBrowser.Plugin");
+            var run = plugin != null ? plugin.GetMethod("Run", BindingFlags.Public | BindingFlags.Static) : null;
+            if (run == null) { Console.WriteLine("FAIL  Plugin.Run missing"); return 2; }
+            return (int)run.Invoke(null, new object[] { "scan", new string[0], Console.Out, null });
         }
 
         /// <summary>A preset written and read back: the file the window keeps its filters in.
@@ -532,13 +545,51 @@ namespace Hd2Qd.Verify
                     + " refused=" + refused + " error=" + error);
 
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
-                var source = File.ReadAllText(Path.Combine(root, "ScanCommand.cs"));
+                var file = Path.Combine(root, "ScanCommand.cs");
+                if (!File.Exists(file)) { Check("scan command flushes each line", false, "source not found: " + file); return; }
+                var source = File.ReadAllText(file);
                 Check("scan command flushes each line", source.Contains("Flush()"));
             }
             catch (Exception e)
             {
                 Check("scan command reads its request", false, (e.InnerException ?? e).Message);
             }
+        }
+
+        /// <summary>The entry point the migration hangs on: Plugin.Run("scan", …) in a process of
+        /// its own, the request piped in as run_command writes it. No manager is faked — the child
+        /// calls the plugin's public Run itself — and without Steam the scan may fail, but it must
+        /// still say ready and final: the framing is what this check proves.</summary>
+        static void CheckScanEntryPoint(string dll)
+        {
+            var exe = Assembly.GetEntryAssembly().Location;
+            var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = exe, Arguments = "--run-scan \"" + dll + "\"",
+                WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8,
+            });
+            if (process == null) { Check("Plugin.Run(\"scan\") answers in a process of its own", false, "the scan process did not start"); return; }
+            process.ErrorDataReceived += (s, e) => { if (e.Data != null) Console.WriteLine("      err: " + e.Data); };
+            process.BeginErrorReadLine();
+            var request = "{\"lang\":\"zh-CN\",\"home\":\"" + Home().Replace("\\", "/")
+                + "\",\"filters\":{\"planets\":[],\"difficulties\":[],\"publicOnly\":true}}";
+            var bytes = System.Text.Encoding.UTF8.GetBytes(request);
+            process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+            process.StandardInput.BaseStream.Flush();
+            process.StandardInput.Close();
+            var text = process.StandardOutput.ReadToEnd();
+            process.WaitForExit(150000);
+            // a scan line can carry hundreds of rooms: echo the framing, not the whole list
+            var lines = text.Split('\n').Where(l => l.Trim() != "").Select(l => l.TrimEnd()).ToArray();
+            for (var i = 0; i < lines.Length; i++)
+                if (i < 6 || i >= lines.Length - 2)
+                    Console.WriteLine("      " + (lines[i].Length > 200 ? lines[i].Substring(0, 200) + " …" : lines[i]));
+            var ready = text.Contains("\"ready\"");
+            var final = text.Contains("\"final\"");
+            Check("Plugin.Run(\"scan\") answers in a process of its own", ready && final,
+                "ready=" + ready + " final=" + final + " exit=" + process.ExitCode);
         }
 
         /// <summary>Steam's relay latency path: the scan packs four-character POP ids the way
@@ -1604,6 +1655,7 @@ namespace Hd2Qd.Verify
             var target = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))
                 ?? "release/HD2QD.LobbyBrowser.dll");
             if (args.Contains("--scan-stdin")) return ScanHere(target);
+            if (args.Contains("--run-scan")) return RunScanHere(target);
             if (args.Contains("--scan")) return ProbeScan(target);
             if (args.Contains("--presets")) return ShowPresets(path);
             Console.WriteLine("Plugin: " + path);
@@ -1651,25 +1703,43 @@ namespace Hd2Qd.Verify
             Check("icon app.ico is an ICO", read == 4 && header[0] == 0 && header[1] == 0 && header[2] == 1 && header[3] == 0,
                 read == 4 ? string.Join(" ", header) : "missing");
 
-            // Requirement 5: no program carried inside — not by name, not by its first bytes
+            // Requirement 5: no program carried inside — not by name, not by its bytes, and
+            // nothing carried that is not one of the resources this plugin ships. Each
+            // resource's full bytes are read, so a PE header past the first two bytes is not
+            // missed, and the allowlist makes any new binary resource fail the check.
+            var expected = resources.Where(r => r == "Ui.xaml" || r == "app.ico"
+                || ((r.StartsWith("Lang.", StringComparison.Ordinal) || r.StartsWith("Data.", StringComparison.Ordinal))
+                    && r.EndsWith(".json", StringComparison.Ordinal))).ToArray();
+            var unexpected = resources.Where(r => !expected.Contains(r)).ToArray();
             var programs = resources.Where(r => r.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                 || r.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
             var mz = resources.Where(r =>
             {
                 using (var stream = asm.GetManifestResourceStream(r))
                 {
-                    var two = new byte[2];
-                    return stream != null && stream.Read(two, 0, 2) == 2 && two[0] == 0x4D && two[1] == 0x5A;
+                    if (stream == null) return false;
+                    var bytes = new byte[stream.Length];
+                    var read = 0;
+                    while (read < bytes.Length)
+                    {
+                        var n = stream.Read(bytes, read, bytes.Length - read);
+                        if (n <= 0) break;
+                        read += n;
+                    }
+                    return read >= 2 && bytes[0] == 0x4D && bytes[1] == 0x5A;
                 }
             }).ToArray();
-            Check("carries no exe or dll, and no PE header", programs.Length == 0 && mz.Length == 0,
-                string.Join(", ", programs.Concat(mz)));
-            var srcDir = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path), "..", "src"));
-            var loads = Directory.Exists(srcDir)
-                ? Directory.GetFiles(srcDir, "*.cs").Where(f => File.ReadAllText(f).Contains("Assembly.Load(")).ToArray()
-                : new string[0];
-            Check("nothing is loaded from a program at run time", loads.Length == 0,
-                string.Join(", ", loads.Select(Path.GetFileName)));
+            Check("carries no exe or dll, and no PE header", programs.Length == 0 && mz.Length == 0 && unexpected.Length == 0,
+                string.Join(", ", programs.Concat(mz).Concat(unexpected)));
+            var repo = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path), ".."));
+            var srcDir = Path.Combine(repo, "src");
+            var sources = Directory.Exists(srcDir) ? Directory.GetFiles(srcDir, "*.cs").ToList() : new List<string>();
+            var standaloneDir = Path.Combine(repo, "standalone");
+            if (Directory.Exists(standaloneDir)) sources.AddRange(Directory.GetFiles(standaloneDir, "*.cs"));
+            // Assembly.Load without its paren matches Load, LoadFrom and LoadFile alike
+            var loads = sources.Where(f => File.ReadAllText(f).Contains("Assembly.Load")).ToArray();
+            Check("nothing is loaded from a program at run time", sources.Count > 0 && loads.Length == 0,
+                sources.Count == 0 ? "source not found: " + srcDir : string.Join(", ", loads.Select(Path.GetFileName)));
 
             // ---- dependencies: the framework and nothing else ----
             var outside = asm.GetReferencedAssemblies().Select(a => a.Name).Where(n => !Framework.Contains(n)).ToArray();
@@ -1686,6 +1756,7 @@ namespace Hd2Qd.Verify
             CheckPingRoute(asm);
             CheckSteamPings(asm);
             CheckScanCommand(asm);
+            CheckScanEntryPoint(path);
             CheckRoomEstimates(asm);
             CheckIncrementalScanProtocol(asm);
             CheckIncrementalUiState(asm);

@@ -15,10 +15,10 @@ namespace Hd2Qd.LobbyBrowser
     /// The API allows <b>5 requests per 10 seconds</b> and hands back the counters that say so
     /// (X-RateLimit-Limit, X-RateLimit-Remaining), plus Retry-After on a 429. This keeps to it:
     /// one request per five minutes at most, whatever the player does with Refresh; the table and
-    /// a cooldown are kept in a file beside the helper, so restarts do not ask again either, and a
+    /// a cooldown are kept in a file in the settings folder, so restarts do not ask again either, and a
     /// 429 is obeyed to the second and reported instead of being retried.
     ///
-    /// It runs in the manager, before the helper starts: the scan itself now asks the API for
+    /// It runs in the manager, before the scan process starts: the scan itself now asks the API for
     /// nothing at all, and the seconds the game shows as running do not include the table.</summary>
     internal static class Live
     {

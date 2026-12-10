@@ -230,7 +230,7 @@ Reusable parts live in two places: the style dictionary in `src/Ui.xaml` (the fa
 - **Do** add a repeated visual pattern to `Ui.xaml` or `Chrome.cs` on its second use, and migrate every existing instance in the same change.
 - **Do** keep every control inside the four type roles and the eight colour tokens above.
 - **Do** give every interactive control hover, focus, disabled, and (when it loads) busy states.
-- **Do** re-filter the rows already on screen when a row switch changes; the same rule must also hold in the helper before it sends a batch.
+- **Do** re-filter the rows already on screen when a row switch changes; the same rule must also hold in the scan process before it sends a batch.
 - **Do** label any count that exceeds the selected control value with the source of the extra, e.g. `总计扫描 15（+3 变种）`.
 - **Do** keep the first filter line to one row and the bottom bar's 18px frame intact at every window size.
 - **Do** verify a UI change with a rendered capture at the shipped window size and with the manager's resources present, not only with the fallback styles.

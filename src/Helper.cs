@@ -54,6 +54,7 @@ namespace Hd2Qd.LobbyBrowser
                 ["filters"] = filters.ToJson(),
             });
             var errors = new StringBuilder();
+            var errorLock = new object();       // the reader thread appends, this thread reads
             Process process = null;
             try
             {
@@ -66,7 +67,7 @@ namespace Hd2Qd.LobbyBrowser
                 started?.Invoke(process);         // the caller may keep it, to end the scan with the tab
                 try
                 {
-                    process.ErrorDataReceived += (s, e) => { if (e.Data != null) errors.AppendLine(e.Data); };
+                    process.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (errorLock) errors.AppendLine(e.Data); };
                     process.BeginErrorReadLine();
                 }
                 catch { }         // stderr not redirected by this manager: no diagnostics, same scan
@@ -159,7 +160,7 @@ namespace Hd2Qd.LobbyBrowser
                 if (result.Error == null && !answered)
                     result.Error = progressed
                         ? Words.Get(lang, "helper_stopped")
-                        : Words.F(lang, "helper_nothing", Exit(process, errors));
+                        : Words.F(lang, "helper_nothing", Exit(process, errors, errorLock));
             }
             catch (Exception e)
             {
@@ -173,11 +174,14 @@ namespace Hd2Qd.LobbyBrowser
         }
 
         /// <summary>Why the scan said nothing: its exit code, and whatever it wrote to stderr
-        /// that is not Steam's own banner.</summary>
-        static string Exit(Process process, StringBuilder errors)
+        /// that is not Steam's own banner. The async reader may still be appending, so the text
+        /// is copied under the same lock.</summary>
+        static string Exit(Process process, StringBuilder errors, object errorLock)
         {
             var said = new List<string>();
-            foreach (var line in errors.ToString().Split('\n'))
+            string raw;
+            lock (errorLock) raw = errors.ToString();
+            foreach (var line in raw.Split('\n'))
             {
                 var text = line.Trim();
                 if (text == "" || text.StartsWith("Setting breakpad minidump") || text.StartsWith("SteamInternal_SetMinidumpSteamID")) continue;

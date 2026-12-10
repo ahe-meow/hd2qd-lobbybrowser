@@ -164,7 +164,7 @@ namespace Hd2Qd.LobbyBrowser
         static Dictionary<string, List<uint>> _popRegions;
 
         /// <summary>The region table as POP ids, read from the same sdr_pops.json the ICMP
-        /// fallback uses. Kept here so the helper can turn Steam's measurements into region
+        /// fallback uses. Kept here so the scan process can turn Steam's measurements into region
         /// latencies while its session is still up, and so Verify can check the encoding offline.</summary>
         internal static Dictionary<string, List<uint>> PopRegions()
         {
@@ -196,7 +196,7 @@ namespace Hd2Qd.LobbyBrowser
         }
 
         /// <summary>Steam's own measured latency (ms) to the closest relay of each region. Called
-        /// in the helper, before SteamAPI_Shutdown: only that process has a Steam session. Null
+        /// in the scan process, before SteamAPI_Shutdown: only that process has a Steam session. Null
         /// when the DLL has no NetworkingUtils or Steam gathered no data in time.</summary>
         internal static Dictionary<string, int> RegionPings()
         {
