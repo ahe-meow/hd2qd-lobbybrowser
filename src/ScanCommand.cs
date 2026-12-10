@@ -31,7 +31,12 @@ namespace Hd2Qd.LobbyBrowser
             error = null;
             Dictionary<string, object> request;
             try { request = Json.Deserialize<Dictionary<string, object>>(json ?? ""); }
-            catch (Exception e) { error = e.GetBaseException().Message; return false; }
+            catch (Exception e)
+            {
+                // a fixed prefix: a request refused is told apart from one that never arrived
+                error = "the request is not valid JSON: " + e.GetBaseException().Message;
+                return false;
+            }
             if (request == null) { error = "no request on standard input"; return false; }
             if (request.TryGetValue("lang", out var l) && l is string tag && tag != "") lang = tag;
             if (request.TryGetValue("home", out var h)) home = h as string;

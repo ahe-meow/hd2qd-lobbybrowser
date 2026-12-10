@@ -20,6 +20,11 @@ namespace Hd2Qd.Verify
     static class Verify
     {
         static int _failed;
+        static int _skipped;
+        // ScanCommand.Read's two failures, told apart by these words: a request refused, and
+        // one that never arrived
+        const string NotJson = "the request is not valid JSON";
+        const string NoRequest = "no request on standard input";
         static readonly string[] Framework =
         {
             "mscorlib", "System", "System.Core", "System.Runtime", "System.Web.Extensions",
@@ -575,9 +580,9 @@ namespace Hd2Qd.Verify
         /// <summary>The entry point the migration hangs on: Plugin.Run("scan", …) in a process of
         /// its own, the request piped in as run_command writes it. No manager is faked — the child
         /// calls the plugin's public Run itself. Offline the request is one the scan must refuse,
-        /// which it decides before Steam is asked, so the framing is checked with no Steam session;
-        /// live the request is real, so the scan may fail without Steam, but it must still say
-        /// ready and final.</summary>
+        /// and then none at all — both decided before Steam is asked, so a refusal and a request
+        /// that never arrived stay two different answers with no Steam session; live the request
+        /// is real, so the scan may fail without Steam, but it must still say ready and final.</summary>
         static void CheckScanEntryPoint(string dll, bool offline)
         {
             var request = offline
@@ -600,8 +605,23 @@ namespace Hd2Qd.Verify
             var ready = text.Contains("\"ready\"");
             var final = text.Contains("\"final\"");
             var error = text.Contains("\"error\"");
-            Check(what, offline ? final && error && !ready && process.ExitCode == 1 : ready && final,
-                "ready=" + ready + " final=" + final + " error=" + error + " exit=" + process.ExitCode);
+            // offline the error must be the refusal, not the no-request answer an empty stdin gets
+            Check(what, offline
+                    ? final && error && !ready && process.ExitCode == 1 && text.Contains(NotJson)
+                    : ready && final,
+                "ready=" + ready + " final=" + final + " error=" + error + " exit=" + process.ExitCode
+                    + (offline ? " json=" + text.Contains(NotJson) : ""));
+
+            // the same entry point with nothing on standard input: that answer is the other one,
+            // so the gate above cannot pass on a request that never reached the child
+            if (!offline) return;
+            const string blankWhat = "Plugin.Run(\"scan\") answers an empty standard input with no request";
+            var blank = StartScan(Assembly.GetEntryAssembly().Location, "--run-scan", dll, "");
+            if (blank == null) { Check(blankWhat, false, "the scan process did not start"); return; }
+            var blankText = Finish(blank, blank.StandardOutput.ReadToEndAsync(), 150000);
+            Console.WriteLine("      " + blankText.Trim());
+            Check(blankWhat, blankText.Contains(NoRequest) && !blankText.Contains(NotJson) && blank.ExitCode == 1,
+                "no-request=" + blankText.Contains(NoRequest) + " json=" + blankText.Contains(NotJson) + " exit=" + blank.ExitCode);
         }
 
         /// <summary>The stand-alone build's own scan: the exe restarts itself with --scan, so its
@@ -623,6 +643,7 @@ namespace Hd2Qd.Verify
             if (!File.Exists(exe))
             {
                 Console.WriteLine("SKIP  " + behaviorCheck + ": " + Path.GetFileName(exe) + " is not beside the DLL");
+                _skipped++;
                 return;
             }
             var process = StartScan(exe, "--scan", null, "{");
@@ -630,8 +651,8 @@ namespace Hd2Qd.Verify
             var text = Finish(process, process.StandardOutput.ReadToEndAsync(), 30000);
             var final = text.Contains("\"final\"");
             var error = text.Contains("\"error\"");
-            Check(behaviorCheck, final && error && process.ExitCode == 1,
-                "final=" + final + " error=" + error + " exit=" + process.ExitCode);
+            Check(behaviorCheck, final && error && process.ExitCode == 1 && text.Contains(NotJson),
+                "final=" + final + " error=" + error + " exit=" + process.ExitCode + " json=" + text.Contains(NotJson));
         }
 
         /// <summary>Steam's relay latency path: the scan packs four-character POP ids the way
@@ -1835,7 +1856,9 @@ namespace Hd2Qd.Verify
                 foreach (var line in text.Split('\n').Take(4)) Console.WriteLine("      " + line);
             }
 
-            Console.WriteLine(_failed == 0 ? "OK: every check passed." : _failed + " check(s) failed.");
+            Console.WriteLine(_failed == 0
+                ? "OK: every check passed" + (_skipped > 0 ? " (" + _skipped + " skipped)" : "") + "."
+                : _failed + " check(s) failed.");
             return _failed == 0 ? 0 : 1;
         }
 
