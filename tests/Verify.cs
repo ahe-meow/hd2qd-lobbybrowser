@@ -13,7 +13,8 @@ namespace Hd2Qd.Verify
 {
     /// <summary>Checks a built plugin against the contract in docs/plugin-authors.md of
     /// hd2qd-plugins, then runs one live scan through its own Run command. Usage:
-    /// Verify.exe &lt;HD2QD.*.dll&gt; [--offline]</summary>
+    /// Verify.exe &lt;HD2QD.*.dll&gt; [--offline|--scan]; --offline skips the live scan, --scan
+    /// runs the scan command here and prints the lines it wrote, nothing else.</summary>
     static class Verify
     {
         static int _failed;
@@ -30,48 +31,66 @@ namespace Hd2Qd.Verify
             if (!ok) _failed++;
         }
 
-        /// <summary>Starts the extracted helper the way the plugin does and prints what comes
-        /// back, raw: a line's bytes, the exit code, stderr. For when a scan answers nothing.
-        /// Usage: Verify.exe &lt;dll&gt; --helper &lt;path to the helper exe&gt;</summary>
-        static int ProbeHelper(string dll, string exe)
+        /// <summary>Runs the scan command where a manager's run_command runs it: in a process of
+        /// its own, with the request on standard input and the answer printed line by line.
+        /// Run() sets Console.InputEncoding, and net48 reopens Console.In on the process's own
+        /// standard input when it does — so the request must arrive there, which is also the
+        /// contract's own shape. --scan therefore hands it to one more copy of this program
+        /// (--scan-stdin, the process run_command would have started). Usage: Verify.exe
+        /// &lt;dll&gt; --scan</summary>
+        static int ProbeScan(string dll)
         {
-            Console.WriteLine("helper: " + exe);
-            var request = "{\"lang\":\"zh-CN\",\"filters\":{\"fronts\":[],\"difficulty\":0,\"publicOnly\":true,\"hideNoSession\":true,\"hideFull\":false,\"sosOnly\":false}}";
-            var info = new System.Diagnostics.ProcessStartInfo
+            // a request piped in is the one to ask (how run_command starts it); none at all is
+            // fine too, this mode must be runnable from a bare command line
+            var request = Console.IsInputRedirected ? Console.In.ReadToEnd().Trim() : "";
+            if (request == "") request = "{\"lang\":\"zh-CN\",\"home\":\"" + Home().Replace("\\", "/")
+                + "\",\"filters\":{\"planets\":[],\"difficulties\":[],\"publicOnly\":true}}";
+            var exe = Assembly.GetEntryAssembly().Location;
+            var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
-                FileName = exe, WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false, CreateNoWindow = true,
+                FileName = exe, Arguments = "--scan-stdin \"" + dll + "\"",
+                WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8,
-            };
-            using (var process = System.Diagnostics.Process.Start(info))
+            });
+            if (process == null) { Check("scan command runs", false, "the scan process did not start"); return 1; }
+            process.ErrorDataReceived += (s, e) => { if (e.Data != null) Console.WriteLine("      err: " + e.Data); };
+            process.BeginErrorReadLine();
+            var bytes = System.Text.Encoding.UTF8.GetBytes(request);
+            process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+            process.StandardInput.BaseStream.Flush();
+            process.StandardInput.Close();
+            var text = process.StandardOutput.ReadToEnd();
+            process.WaitForExit(150000);
+            foreach (var line in text.Split('\n'))
+                if (line.Trim() != "") Console.WriteLine(line.TrimEnd());
+            Console.WriteLine("      exit=" + process.ExitCode);
+            Check("scan command answers ready and final",
+                text.Contains("\"ready\"") && text.Contains("\"final\""));
+            return _failed == 0 ? 0 : 1;
+        }
+
+        /// <summary>The scan command in this process, reading the request the --scan process wrote
+        /// to its standard input — the request still on the pipe, because Run reopens it. Its
+        /// lines go out one by one, as the manager reads them.</summary>
+        static int ScanHere(string dll)
+        {
+            var asm = Assembly.LoadFrom(dll);
+            var type = asm.GetType("Hd2Qd.LobbyBrowser.ScanCommand");
+            var run = type != null ? type.GetMethod("Run", BindingFlags.NonPublic | BindingFlags.Static) : null;
+            if (run == null) { Console.WriteLine("FAIL  ScanCommand.Run missing"); return 1; }
+            var answer = new StringWriter();
+            var shown = Console.Out;
+            var code = 1;
+            try
             {
-                process.ErrorDataReceived += (s, e) => { if (e.Data != null) Console.WriteLine("      err: " + e.Data); };
-                process.BeginErrorReadLine();
-                process.StandardInput.Write(request);
-                process.StandardInput.Close();
-                string line;
-                var n = 0;
-                string last = null;
-                while ((line = process.StandardOutput.ReadLine()) != null)
-                {
-                    last = line;
-                    Console.WriteLine("      out[" + n++ + "] len=" + line.Length + " " + line.Substring(0, Math.Min(80, line.Length)));
-                }
-                process.WaitForExit(150000);
-                Console.WriteLine("      lines=" + n + " exit=" + process.ExitCode);
-                try
-                {
-                    var json = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                    var message = json.Deserialize<Dictionary<string, object>>(last);
-                    var rooms = message.TryGetValue("rooms", out var r) ? (r as System.Collections.IList)?.Count ?? -1 : -1;
-                    Console.WriteLine("      parsed: rooms=" + rooms + " keys=" + string.Join(",", message.Keys));
-                }
-                catch (Exception e)
-                {
-                    Console.WriteLine("      parse failed: " + e.GetBaseException().Message);
-                }
+                Console.SetOut(answer);
+                code = (int)run.Invoke(null, null);
             }
-            return 0;
+            finally { Console.SetOut(shown); }
+            foreach (var line in answer.ToString().Split('\n'))
+                if (line.Length > 0) Console.WriteLine(line);
+            return code;
         }
 
         /// <summary>A preset written and read back: the file the window keeps its filters in.
@@ -452,7 +471,77 @@ namespace Hd2Qd.Verify
                 "qiyou=" + qiyou + " tap=" + tap + " lan=" + lan);
         }
 
-        /// <summary>Steam's relay latency path: the helper packs four-character POP ids the way
+        /// <summary>The live check's run_command: this program again with --scan, no window. The
+        /// request is its standard input, written and closed here (the manager does that for the
+        /// plugin); Helper.Scan reads the Json lines it writes. Throws when it cannot start, which
+        /// Helper.Scan reports as the scan's error.</summary>
+        static System.Diagnostics.Process RunScan(string dll, string request)
+        {
+            var exe = Assembly.GetEntryAssembly().Location;
+            var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = "--scan \"" + dll + "\"",
+                WorkingDirectory = Path.GetDirectoryName(exe),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+                StandardErrorEncoding = System.Text.Encoding.UTF8,
+            });
+            if (process == null) throw new InvalidOperationException("the scan did not start");
+            var bytes = System.Text.Encoding.UTF8.GetBytes(request);
+            process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+            process.StandardInput.BaseStream.Flush();
+            process.StandardInput.Close();
+            return process;
+        }
+
+        /// <summary>The scan's request parser, tried offline: a good request names the language,
+        /// the player's folder and the filters, bad Json says why — no process is started for
+        /// either. Every line the scan writes is flushed at once, because the manager reads the
+        /// pipe while the scan runs.</summary>
+        static void CheckScanCommand(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var type = asm.GetType("Hd2Qd.LobbyBrowser.ScanCommand");
+                var read = type != null ? type.GetMethod("Read", flags) : null;
+                if (read == null || read.GetParameters().Length != 5)
+                { Check("scan command reads its request", false, "ScanCommand.Read missing"); return; }
+                var good = new object[]
+                {
+                    "{\"lang\":\"zh-CN\",\"home\":\"C:/tmp\",\"filters\":{\"planets\":[],\"difficulties\":[],\"publicOnly\":true}}",
+                    null, null, null, null,
+                };
+                var ok = (bool)read.Invoke(null, good);
+                var lang = good[2] as string;
+                var home = good[3] as string;
+                var filters = good[1];
+                var publicOnly = filters != null && (bool)filters.GetType()
+                    .GetField("PublicOnly", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(filters);
+                var bad = new object[] { "{", null, null, null, null };
+                var refused = !(bool)read.Invoke(null, bad);
+                var error = bad[4] as string;
+                Check("scan command reads its request",
+                    ok && lang == "zh-CN" && home == "C:/tmp" && publicOnly && refused && !string.IsNullOrEmpty(error),
+                    "ok=" + ok + " lang=" + lang + " home=" + home + " public=" + publicOnly
+                    + " refused=" + refused + " error=" + error);
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var source = File.ReadAllText(Path.Combine(root, "ScanCommand.cs"));
+                Check("scan command flushes each line", source.Contains("Flush()"));
+            }
+            catch (Exception e)
+            {
+                Check("scan command reads its request", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Steam's relay latency path: the scan packs four-character POP ids the way
         /// Steam does, groups them by region, sends the measured map to the manager, and ICMP is
         /// only consulted for regions Steam did not measure. The game-named Winsock probe must be
         /// gone — nothing in this plugin writes or runs a Helldivers2.exe copy any more.</summary>
@@ -461,14 +550,8 @@ namespace Hd2Qd.Verify
             var flags = BindingFlags.NonPublic | BindingFlags.Static;
             try
             {
-                // load the exact helper the plugin carries, to check its own POP code
-                var folder = Path.Combine(Home(), "helper-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(folder);
-                var exe = Path.Combine(folder, "HD2QD.LobbyBrowser.Helper.exe");
-                using (var stream = asm.GetManifestResourceStream("HD2QD.LobbyBrowser.Helper.exe"))
-                using (var file = File.Create(exe)) stream.CopyTo(file);
-                var helperAsm = Assembly.LoadFrom(exe);
-                var steam = helperAsm.GetType("Hd2Qd.LobbyBrowser.Steam");
+                // Steam is compiled into the plugin now: ask its own POP code, in its own image
+                var steam = asm.GetType("Hd2Qd.LobbyBrowser.Steam");
                 var popId = steam != null ? steam.GetMethod("PopId", flags) : null;
                 var popRegions = steam != null ? steam.GetMethod("PopRegions", flags) : null;
                 if (popId == null || popRegions == null)
@@ -486,7 +569,7 @@ namespace Hd2Qd.Verify
                 // the game's SDK names the getter differently from older ones; binding only
                 // v003 once made every Steam ping silently unavailable
                 // .NET stores string literals as UTF-16 in the assembly's user-string heap
-                var symbols = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(exe));
+                var symbols = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(asm.Location));
                 Check("steam networking utils getters", symbols.Contains("SteamAPI_SteamNetworkingUtils_v003")
                     && symbols.Contains("SteamAPI_SteamNetworkingUtils_SteamAPI_v004"));
 
@@ -580,7 +663,7 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>The helper now emits a room batch per planet and one explicit final line
+        /// <summary>The scan command emits a room batch per planet and one explicit final line
         /// carrying metadata (not rooms). The manager's batch callback is the exact
         /// Action&lt;List&lt;Room&gt;, int, string&gt; signature the incremental UI will merge.</summary>
         static void CheckIncrementalScanProtocol(Assembly asm)
@@ -606,20 +689,14 @@ namespace Hd2Qd.Verify
                 };
                 var hp = hscan == null ? new ParameterInfo[0] : hscan.GetParameters();
 
-                // Scanner lives in the helper program, carried inside the DLL as a resource
-                var folder = Path.Combine(Home(), "protocol-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(folder);
-                var exe = Path.Combine(folder, "HD2QD.LobbyBrowser.Helper.exe");
-                using (var stream = asm.GetManifestResourceStream("HD2QD.LobbyBrowser.Helper.exe"))
-                using (var file = File.Create(exe)) stream.CopyTo(file);
-                var helperAsm = Assembly.LoadFrom(exe);
-                var scanner = helperAsm.GetType("Hd2Qd.LobbyBrowser.Scanner");
+                // Scanner is compiled into the plugin DLL: the same code the scan process runs
+                var scanner = asm.GetType("Hd2Qd.LobbyBrowser.Scanner");
                 var scan = scanner != null ? scanner.GetMethod("Scan", flags) : null;
                 var sp = scan == null ? new ParameterInfo[0] : scan.GetParameters();
 
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
-                var programSrc = File.Exists(Path.Combine(root, "helper", "Program.cs"))
-                    ? File.ReadAllText(Path.Combine(root, "helper", "Program.cs")) : "";
+                var programSrc = File.Exists(Path.Combine(root, "src", "ScanCommand.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "ScanCommand.cs")) : "";
                 var helperSrc = File.Exists(Path.Combine(root, "src", "Helper.cs"))
                     ? File.ReadAllText(Path.Combine(root, "src", "Helper.cs")) : "";
                 var scannerSrc = File.Exists(Path.Combine(root, "src", "Scanner.cs"))
@@ -884,8 +961,10 @@ namespace Hd2Qd.Verify
 
                 var helper = asm.GetType("Hd2Qd.LobbyBrowser.Helper");
                 var scan = helper != null ? helper.GetMethod("Scan", flags) : null;
-                var symbols = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(
-                    Path.Combine(Path.GetDirectoryName(asm.Location), "HD2QD.LobbyBrowser.dll")));
+                // literals sit at any byte offset in the user-string heap: read both alignments
+                var bytes = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(asm.Location), "HD2QD.LobbyBrowser.dll"));
+                var symbols = System.Text.Encoding.Unicode.GetString(bytes)
+                    + System.Text.Encoding.Unicode.GetString(bytes, 1, bytes.Length - 1);
                 Check("helper carries stage events", scan != null && scan.GetParameters().Length == 7
                     && symbols.Contains("stage"),
                     "params=" + (scan == null ? -1 : scan.GetParameters().Length));
@@ -1230,10 +1309,12 @@ namespace Hd2Qd.Verify
             var names = asm.GetManifestResourceNames();
             foreach (var r in new[] { "Data.env_types.json", "Data.variant_types.json" })
                 Check("resource " + r, names.Contains(r));
+            var needs027 = true;
             foreach (var lang in new[] { "en", "zh-CN" })
             {
                 var stream = names.Contains("Lang." + lang + ".json") ? asm.GetManifestResourceStream("Lang." + lang + ".json") : null;
                 var words = stream == null ? "" : new StreamReader(stream).ReadToEnd();
+                needs027 &= words.Contains("\"needs_027\"");
                 Check(lang + " has the V26–V30 words", words.Contains("filter_map_all") && words.Contains("filter_variant_all")
                     && words.Contains("filter_difficulty_n") && words.Contains("you_here") && words.Contains("api_official")
                     && words.Contains("start_hint") && words.Contains("steam_not_running"));
@@ -1244,6 +1325,8 @@ namespace Hd2Qd.Verify
                     (lang == "en" ? words.Contains("not to the host") && words.Contains("\"col_ping\": \"Relay\"")
                         : words.Contains("不是到房主") && words.Contains("\"col_ping\": \"中继\"")));
             }
+            // a manager without run_command is told the version it needs, in its own language
+            Check("both languages name the 0.27.0 requirement", needs027);
             var room = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
             Check("room carries map, variant and joined state", room != null
                 && room.GetField("MapTypes", BindingFlags.NonPublic | BindingFlags.Instance) != null
@@ -1517,7 +1600,11 @@ namespace Hd2Qd.Verify
                 double.Parse(timed.Substring(11), System.Globalization.CultureInfo.InvariantCulture), "progress.png");
             if (args.Contains("--api")) return CheckApi(path);
             if (args.Contains("--war")) return CheckWar(path);
-            if (args.Contains("--helper")) return ProbeHelper(path, args[args.Length - 1]);
+            // the dll is the argument that is not a flag: a child is started mode first
+            var target = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))
+                ?? "release/HD2QD.LobbyBrowser.dll");
+            if (args.Contains("--scan-stdin")) return ScanHere(target);
+            if (args.Contains("--scan")) return ProbeScan(target);
             if (args.Contains("--presets")) return ShowPresets(path);
             Console.WriteLine("Plugin: " + path);
             if (!File.Exists(path)) { Console.WriteLine("FAIL  file not found"); return 2; }
@@ -1564,6 +1651,26 @@ namespace Hd2Qd.Verify
             Check("icon app.ico is an ICO", read == 4 && header[0] == 0 && header[1] == 0 && header[2] == 1 && header[3] == 0,
                 read == 4 ? string.Join(" ", header) : "missing");
 
+            // Requirement 5: no program carried inside — not by name, not by its first bytes
+            var programs = resources.Where(r => r.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                || r.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var mz = resources.Where(r =>
+            {
+                using (var stream = asm.GetManifestResourceStream(r))
+                {
+                    var two = new byte[2];
+                    return stream != null && stream.Read(two, 0, 2) == 2 && two[0] == 0x4D && two[1] == 0x5A;
+                }
+            }).ToArray();
+            Check("carries no exe or dll, and no PE header", programs.Length == 0 && mz.Length == 0,
+                string.Join(", ", programs.Concat(mz)));
+            var srcDir = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path), "..", "src"));
+            var loads = Directory.Exists(srcDir)
+                ? Directory.GetFiles(srcDir, "*.cs").Where(f => File.ReadAllText(f).Contains("Assembly.Load(")).ToArray()
+                : new string[0];
+            Check("nothing is loaded from a program at run time", loads.Length == 0,
+                string.Join(", ", loads.Select(Path.GetFileName)));
+
             // ---- dependencies: the framework and nothing else ----
             var outside = asm.GetReferencedAssemblies().Select(a => a.Name).Where(n => !Framework.Contains(n)).ToArray();
             Check("references the framework only", outside.Length == 0, string.Join(", ", outside));
@@ -1578,6 +1685,7 @@ namespace Hd2Qd.Verify
             CheckPicker(asm);
             CheckPingRoute(asm);
             CheckSteamPings(asm);
+            CheckScanCommand(asm);
             CheckRoomEstimates(asm);
             CheckIncrementalScanProtocol(asm);
             CheckIncrementalUiState(asm);
@@ -1596,7 +1704,13 @@ namespace Hd2Qd.Verify
             // ---- a live scan through the plugin's own command ----
             if (!offline)
             {
-                var host = new Dictionary<string, object> { ["lang"] = "zh-CN", ["api"] = 2L, ["home"] = Home() };
+                var host = new Dictionary<string, object>
+                {
+                    ["lang"] = "zh-CN", ["api"] = 2L, ["home"] = Home(),
+                    // the manager's run_command, here: the scan in a process of its own
+                    ["run_command"] = new Func<string, string, string[], string, System.Diagnostics.Process>(
+                        (dll, command, argv, request) => RunScan(path, request)),
+                };
                 var output = new StringWriter();
                 var code = (int)run.Invoke(null, new object[] { "lobbies", new string[0], output, host });
                 var text = output.ToString();
