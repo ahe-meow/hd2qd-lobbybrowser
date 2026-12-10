@@ -259,7 +259,7 @@ build.bat            :: or: dotnet build src\HD2QD.LobbyBrowser.csproj -c Releas
 `release\HD2QD.LobbyBrowser.dll` is the plugin and `release\HD2QD.LobbyBrowser.exe` is the same
 window as a standalone program: both one file, .NET Framework 4.8, nothing beside them. Neither
 carries a program of its own: the plugin's scan runs in the manager's `run_command` child, the
-stand-alone build restarts itself with `--scan`. The next release (1.12.0) is the first built
+stand-alone build restarts itself with `--scan`. 1.12.0 is the first release built
 this way. `tests\Verify.exe <dll>` checks the DLL against
 the plugin contract of
 [docs/plugin-authors.md](https://github.com/ahe-meow/hd2qd-plugins/blob/main/docs/plugin-authors.md);
