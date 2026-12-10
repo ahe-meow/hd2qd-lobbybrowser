@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 
@@ -30,6 +31,11 @@ namespace Hd2Qd.LobbyBrowser
         /// without it gets a window with its own frame from host["window"](title, content).</summary>
         public static void Open(Window owner, Dictionary<string, object> host)
         {
+            // the scan never runs here: the manager starts it in a process of its own
+            // (Quick Deploy 0.27.0 and later; src/Helper.cs)
+            if (host != null && host.TryGetValue("run_command", out var run)
+                && run is Func<string, string, string[], string, Process> runs)
+                Helper.Launch = request => runs("HD2QD.LobbyBrowser.dll", "scan", new string[0], request);
             if (showTab != null) { showTab(); return; }
             showTab = BrowserWindow.Show(owner, host, () => showTab = null);
         }
@@ -43,8 +49,16 @@ namespace Hd2Qd.LobbyBrowser
         /// <summary>Optional, with Commands: 0 done, 1 refused, 2 a wrong command line.</summary>
         public static int Run(string command, string[] args, TextWriter output, Dictionary<string, object> host)
         {
+            if (command == "scan") return ScanCommand.Run();   // run_command's own, never in Commands
             var lang = Words.Lang(host) ?? "en";
             var home = host != null && host.TryGetValue("home", out var h) ? h as string : null;
+            if (host == null || !host.TryGetValue("run_command", out var run)
+                || !(run is Func<string, string, string[], string, Process> runs))
+            {
+                output.WriteLine(Words.Get(lang, "needs_027"));
+                return 1;
+            }
+            Helper.Launch = request => runs("HD2QD.LobbyBrowser.dll", "scan", new string[0], request);
             var filters = new Filters();
             var result = Helper.Scan(home, filters, lang, null, null, null);
             if (result.Error != null)

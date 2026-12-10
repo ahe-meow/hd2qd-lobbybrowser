@@ -6,9 +6,9 @@
        HD2QD.<name>.dll. It shares no types with the manager: strings, numbers, bools,
        delegates and Json shapes only.
 
-       The scan runs in HD2QD.LobbyBrowser.Helper.exe, built from helper\ and embedded here,
-       because Steam ends the processes that initialise Steamworks for the game's App ID when
-       the game is stopped — the manager must not be one of them (src/Helper.cs). -->
+       The scan runs in a process of its own, started by the manager's run_command, because Steam
+       ends the processes that initialise Steamworks for the game's App ID when the game is
+       stopped — the manager must not be one of them (src/ScanCommand.cs, src/Helper.cs). -->
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFramework>net48</TargetFramework>
@@ -31,8 +31,6 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- Steam.cs, Scanner.cs, Platforms.cs and Lobby.cs's scan half are the helper's, not this
-       assembly's -->
   <ItemGroup>
     <Compile Include="BrowserWindow.cs" />
     <Compile Include="Chrome.cs" />
@@ -44,10 +42,14 @@
     <Compile Include="MissionNames.cs" />
     <Compile Include="Picker.cs" />
     <Compile Include="Ping.cs" />
+    <Compile Include="Platforms.cs" />
     <Compile Include="Presets.cs" />
+    <Compile Include="ScanCommand.cs" />
+    <Compile Include="Scanner.cs" />
     <Compile Include="ScanSettings.cs" />
     <Compile Include="PresetView.cs" />
     <Compile Include="Plugin.cs" />
+    <Compile Include="Steam.cs" />
     <Compile Include="Tables.cs" />
     <Compile Include="Theme.cs" />
     <Compile Include="War.cs" />
@@ -66,19 +68,6 @@
          for the 20x20 picture on the plugin's card (HD2QD core/Plugins.cs, IconBytes) -->
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
     <Reference Include="System.Web.Extensions" />
-  </ItemGroup>
-
-  <!-- the helper program: built with this project (a reference that contributes no types) and
-       carried inside the DLL, for Helper.cs to write out. The file does not exist on a first
-       build until that reference is built; MSBuild reads it at resource time, after it is. -->
-  <ItemGroup>
-    <ProjectReference Include="..\helper\HD2QD.LobbyBrowser.Helper.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <EmbeddedResource Include="..\helper\bin\$(Configuration)\net48\HD2QD.LobbyBrowser.Helper.exe">
-      <LogicalName>HD2QD.LobbyBrowser.Helper.exe</LogicalName>
-    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

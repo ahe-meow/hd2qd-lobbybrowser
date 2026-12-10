@@ -29,8 +29,6 @@ jobs:
           dotnet-version: 8.0.x
 
       # the version the tag names is the assembly version, whatever the csproj says
-      # (no -o here: the plugin embeds helper/bin/Release/net48/HD2QD.LobbyBrowser.Helper.exe,
-      # which -o would move)
       - name: Build the plugin and the stand-alone program
         shell: pwsh
         run: |

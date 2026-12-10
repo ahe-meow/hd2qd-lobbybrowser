@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -1498,6 +1499,13 @@ namespace Hd2Qd.LobbyBrowser
         {
             if (_busy) return;
             var lang = _lang;
+            // No process to scan in: a manager before Quick Deploy 0.27.0 has no run_command.
+            // The table stays as it is — an old list is better than none.
+            if (Helper.Launch == null)
+            {
+                SetStatus(Words.Get(lang, "needs_027"));
+                return;
+            }
             if (!SteamRunning())
             {
                 _showHint = false;
@@ -1526,6 +1534,15 @@ namespace Hd2Qd.LobbyBrowser
             var dispatcher = _shell.Host != null ? _shell.Host.Dispatcher : Dispatcher.CurrentDispatcher;
             Task.Run(() =>
             {
+                // 1.11.0 wrote a helper program beside the settings for the scan to run from;
+                // 1.12.0 does not, so drop any the older version left. Background thread: it
+                // touches the disk.
+                try
+                {
+                    foreach (var old in Directory.GetFiles(Files.Folder(_home), "HD2QD.LobbyBrowser.Helper.*.exe"))
+                        try { File.Delete(old); } catch { }
+                }
+                catch { }
                 string note = null;
                 if (_closed) return Tuple.Create(new ScanResult(), note);   // the tab went before the scan
                 if (pickedPlanets.Count == 0)

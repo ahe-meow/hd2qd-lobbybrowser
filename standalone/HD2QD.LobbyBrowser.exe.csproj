@@ -40,10 +40,14 @@
     <Compile Include="..\src\MissionNames.cs" Link="MissionNames.cs" />
     <Compile Include="..\src\Picker.cs" Link="Picker.cs" />
     <Compile Include="..\src\Ping.cs" Link="Ping.cs" />
+    <Compile Include="..\src\Platforms.cs" Link="Platforms.cs" />
     <Compile Include="..\src\Presets.cs" Link="Presets.cs" />
+    <Compile Include="..\src\ScanCommand.cs" Link="ScanCommand.cs" />
+    <Compile Include="..\src\Scanner.cs" Link="Scanner.cs" />
     <Compile Include="..\src\ScanSettings.cs" Link="ScanSettings.cs" />
     <Compile Include="..\src\PresetView.cs" Link="PresetView.cs" />
     <Compile Include="..\src\Plugin.cs" Link="Plugin.cs" />
+    <Compile Include="..\src\Steam.cs" Link="Steam.cs" />
     <Compile Include="..\src\Tables.cs" Link="Tables.cs" />
     <Compile Include="..\src\Theme.cs" Link="Theme.cs" />
     <Compile Include="..\src\War.cs" Link="War.cs" />
@@ -55,18 +59,6 @@
     <EmbeddedResource Include="..\src\Data\*.json" LogicalName="Data.%(Filename).json" />
     <EmbeddedResource Include="..\src\Ui.xaml" LogicalName="Ui.xaml" />
     <EmbeddedResource Include="..\src\app.ico" LogicalName="app.ico" />
-  </ItemGroup>
-
-  <!-- the same helper the plugin uses: Steam gets its own short-lived process, this program does
-       not become the game. Rebuilt first by the project reference, then carried inside the exe. -->
-  <ItemGroup>
-    <ProjectReference Include="..\helper\HD2QD.LobbyBrowser.Helper.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <EmbeddedResource Include="..\helper\bin\$(Configuration)\net48\HD2QD.LobbyBrowser.Helper.exe">
-      <LogicalName>HD2QD.LobbyBrowser.Helper.exe</LogicalName>
-    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

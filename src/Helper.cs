@@ -2,32 +2,37 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
 namespace Hd2Qd.LobbyBrowser
 {
-    /// <summary>Runs the scan in a small helper program, never in this process.
+    /// <summary>The scan's transport, and only that: a request out to a process of its own, the
+    /// Json lines it writes parsed back as they arrive.
     ///
     /// Steam treats every process that initialises Steamworks for an App ID as part of that game:
     /// its processes are listed for the app, and Steam's Stop (the button in the library, or the
-    /// close in the game's own window) ends them. Initialising it here would make the manager —
-    /// and with it this window, and whatever deploy it is in the middle of — part of Helldivers 2,
-    /// to be closed with the game. The helper takes that identity instead: it lives for one scan,
-    /// answers, and exits, so the worst a Stop can take is one scan.
+    /// close in the game's own window) ends them. Initialising it in the manager would make the
+    /// manager — and with it this window, and whatever deploy it is in the middle of — part of
+    /// Helldivers 2, to be closed with the game. The process that takes that identity lives for
+    /// one scan, answers, and exits, so the worst a Stop can take is one scan; src/ScanCommand.cs
+    /// says what it runs.
     ///
-    /// The helper is this plugin's own file, embedded in the DLL (HD2QD.LobbyBrowser.Helper.exe,
-    /// a 64-bit .NET Framework program, as steam_api64.dll is 64-bit) and written to the
-    /// manager's settings folder on first use.</summary>
+    /// Who starts it is injected as Launch: the manager's run_command (Quick Deploy 0.27.0 and
+    /// later) in the plugin, the stand-alone program restarted with --scan otherwise. Nothing
+    /// here writes a program to disk.</summary>
     internal static class Helper
     {
-        /// <summary>When the helper last said anything: the reader writes it, the watchdog reads
+        /// <summary>When the scan last said anything: the reader writes it, the watchdog reads
         /// it, on two threads.</summary>
         sealed class Beat { internal volatile int At = Environment.TickCount; }
 
-        const string Resource = "HD2QD.LobbyBrowser.Helper.exe";
+        /// <summary>Given the request, a process that has already received it: the manager
+        /// writes run_command's standard input and closes it, the stand-alone program does the
+        /// same for its own copy. Null when the manager has no run_command.</summary>
+        internal static Func<string, Process> Launch;
+
         const int TimeoutSeconds = 180;
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
@@ -36,14 +41,9 @@ namespace Hd2Qd.LobbyBrowser
             Action<Process> started = null)
         {
             var result = new ScanResult();
-            string exe;
-            try
+            if (Launch == null)
             {
-                exe = Ensure(home);
-            }
-            catch (Exception e)
-            {
-                result.Error = Words.F(lang, "helper_failed", e.Message);
+                result.Error = Words.Get(lang, "needs_027");
                 return result;
             }
 
@@ -57,30 +57,21 @@ namespace Hd2Qd.LobbyBrowser
             Process process = null;
             try
             {
-                process = Process.Start(new ProcessStartInfo
-                {
-                    FileName = exe,
-                    WorkingDirectory = Path.GetDirectoryName(exe),
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                    StandardErrorEncoding = Encoding.UTF8,
-                });
+                process = Launch(request);
                 if (process == null)
                 {
                     result.Error = Words.F(lang, "helper_failed", "the process did not start");
                     return result;
                 }
                 started?.Invoke(process);         // the caller may keep it, to end the scan with the tab
-                process.ErrorDataReceived += (s, e) => { if (e.Data != null) errors.AppendLine(e.Data); };
-                process.BeginErrorReadLine();
-                process.StandardInput.Write(request);
-                process.StandardInput.Close();
+                try
+                {
+                    process.ErrorDataReceived += (s, e) => { if (e.Data != null) errors.AppendLine(e.Data); };
+                    process.BeginErrorReadLine();
+                }
+                catch { }         // stderr not redirected by this manager: no diagnostics, same scan
 
-                // a helper that hangs, or one Steam ended, must not hold the window: it is killed
+                // a scan that hangs, or one Steam ended, must not hold the window: it is killed
                 // after TimeoutSeconds of silence, not of total run time — a long scan talks the
                 // whole way, so a cap on the whole scan ended honest scans mid-way.
                 var beat = new Beat();
@@ -181,7 +172,7 @@ namespace Hd2Qd.LobbyBrowser
             return result;
         }
 
-        /// <summary>Why the helper said nothing: its exit code, and whatever it wrote to stderr
+        /// <summary>Why the scan said nothing: its exit code, and whatever it wrote to stderr
         /// that is not Steam's own banner.</summary>
         static string Exit(Process process, StringBuilder errors)
         {
@@ -252,33 +243,5 @@ namespace Hd2Qd.LobbyBrowser
                 }
         }
 
-        /// <summary>The helper of this version, written beside the manager's settings when it is
-        /// not there yet (or is another version's). Old helpers are removed.</summary>
-        static string Ensure(string home)
-        {
-            var directory = Files.Folder(home);
-            Directory.CreateDirectory(directory);
-            var version = typeof(Helper).Assembly.GetName().Version.ToString(3);
-            var exe = Path.Combine(directory, "HD2QD.LobbyBrowser.Helper." + version + ".exe");
-
-            var assembly = typeof(Helper).Assembly;
-            using (var resource = assembly.GetManifestResourceStream(Resource))
-            {
-                if (resource == null) throw new InvalidOperationException(Resource + " is not in this plugin");
-                var length = (int)resource.Length;
-                if (File.Exists(exe) && new FileInfo(exe).Length == length) return exe;
-                var temporary = exe + ".tmp";
-                using (var file = File.Create(temporary)) resource.CopyTo(file);
-                if (File.Exists(exe)) File.Delete(exe);
-                File.Move(temporary, exe);
-            }
-
-            foreach (var old in Directory.GetFiles(directory, "HD2QD.LobbyBrowser.Helper.*.exe"))
-                if (!string.Equals(old, exe, StringComparison.OrdinalIgnoreCase))
-                {
-                    try { File.Delete(old); } catch { }
-                }
-            return exe;
-        }
     }
 }

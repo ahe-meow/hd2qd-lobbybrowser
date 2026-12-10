@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,18 +19,21 @@ namespace Hd2Qd.LobbyBrowser
     /// window has no Windows title bar, border or status bar — the caption and edge are drawn here
     /// from the manager's own colours — so the program looks like the plugin, not like stock WPF.
     ///
-    /// Steam still lives in the embedded helper: this process must not initialise Steamworks for
-    /// the game, or Steam would end it along with Helldivers 2.</summary>
+    /// Steam still lives in a process of its own — this program again, with --scan — because this
+    /// one must not initialise Steamworks for the game, or Steam would end it along with
+    /// Helldivers 2.</summary>
     internal static class Program
     {
         [STAThread]
         static int Main(string[] args)
         {
+            // the scan's own process, started by SelfScan: no window, no application
+            if (args.Length > 0 && args[0] == "--scan") return ScanCommand.Run();
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             Theme.Adopt();
 
-            // the same folder the plugin uses when HD2QD passes no home: presets, planet cache
-            // and the released helper all live here, never beside the exe.
+            // the same folder the plugin uses when HD2QD passes no home: presets and the planet
+            // cache live here, never beside the exe.
             var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "HD2QD.LobbyBrowser");
             var host = new Dictionary<string, object>
@@ -38,8 +44,9 @@ namespace Hd2Qd.LobbyBrowser
                 ["window"] = new Func<string, FrameworkElement, Window>((title, content) => Frame(title, content)),
             };
 
+            // no manager here to run a command: the scan's process is this program again
+            Helper.Launch = request => SelfScan(request);
             Plugin.Open(null, host);
-
             var shot = Shot(args);
             if (shot != null)
             {
@@ -156,6 +163,35 @@ namespace Hd2Qd.LobbyBrowser
             png.Frames.Add(BitmapFrame.Create(bitmap));
             using (var stream = File.Create(file)) png.Save(stream);
             Console.WriteLine("PASS  standalone window rendered to " + file + " (" + width + "x" + height + ")");
+        }
+
+        /// <summary>The scan's process: this program again, with --scan, no window. The request is
+        /// its standard input, closed at once; Helper.Scan reads the Json lines the new process
+        /// writes to its standard output. Throws when it cannot start, which Helper.Scan reports
+        /// as the scan's error.</summary>
+        static Process SelfScan(string request)
+        {
+            var exe = Assembly.GetEntryAssembly().Location;
+            var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                WorkingDirectory = Path.GetDirectoryName(exe),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                // net48 has no StandardInputEncoding: write the request's UTF-8 bytes directly,
+                // which is what the scan process reads (src/ScanCommand.cs)
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            });
+            if (process == null) throw new InvalidOperationException("the scan process did not start");
+            var bytes = Encoding.UTF8.GetBytes(request);
+            process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+            process.StandardInput.BaseStream.Flush();
+            process.StandardInput.Close();
+            return process;
         }
     }
 }
