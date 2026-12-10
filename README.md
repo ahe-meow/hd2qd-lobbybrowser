@@ -235,7 +235,8 @@ Steam's own banner.
   this PC's approximate latitude/longitude for the room estimates, looked up at most weekly;
   `mission_names_custom.json`, the mission names the player typed in for hashes no table knows,
   kept as `{"zh":{"<hash>":"<name>"},"en":{...}}` — deleting that one file loses only the player's
-  own names; the rows fall back to the tables, the objective inference or `Unknown`. No log.
+  own names; the rows fall back to the tables, the objective inference or `Unknown`. The first
+  scan also deletes any `HD2QD.LobbyBrowser.Helper.*.exe` that 1.11.0 left in that folder. No log.
 - **Contacts:** the Steam client on this PC (local); `https://api.helldivers2.dev/api/v1/planets`
   for the planet table (once per five minutes, with the identifying headers that API asks for);
   PlayFab's `974a9` title (`https://974a9.playfabapi.com`) for host platforms, signed in with the
@@ -262,7 +263,8 @@ stand-alone build restarts itself with `--scan`. The next release (1.12.0) is th
 this way. `tests\Verify.exe <dll>` checks the DLL against
 the plugin contract of
 [docs/plugin-authors.md](https://github.com/ahe-meow/hd2qd-plugins/blob/main/docs/plugin-authors.md);
-`--offline` skips the live scan, `--window` opens the window and writes `window.png`.
+`--offline` skips the live scan (the scan command is still asked to refuse a broken request,
+which opens no Steam session), `--window` opens the window and writes `window.png`.
 
 Released by `.github/workflows/release.yml`: pushing a tag (`git tag v1.10.1 && git push origin v1.10.1`)
 builds both files with that version on a runner GitHub hosts, runs the same checks, attests their
@@ -428,7 +430,7 @@ Steam 自己那串 breakpad 文本。
   `platforms.json`（PlayFab 给出的房主平台及时间）、`location.json`（本机大致经纬度，用于房间延迟估算，
   每周最多查一次）、`mission_names_custom.json`（玩家给名表不认识的任务起的名字，形如
   `{"zh":{"<哈希>":"<名称>"},"en":{...}}`）——删掉这一个文件只会丢掉玩家自己起的名字，行内名字回落到
-  名表、主目标推断或 `未知`。不写日志。
+  名表、主目标推断或 `未知`。首次扫描还会删除 1.11.0 留在该目录的 `HD2QD.LobbyBrowser.Helper.*.exe`。不写日志。
 - **联网**：本机 Steam 客户端（本地）；`https://api.helldivers2.dev/api/v1/planets`（星球表，最多每五分钟一次，
   带该接口要求的标识头）；PlayFab 的 `974a9` 标题（`https://974a9.playfabapi.com`）查房主平台——用 Steam 票据
   登录，每个跨平台房主一次资料请求；`ipinfo.io`（失败则 `ipwho.is`）查本机大致位置，每周最多一次；
@@ -451,4 +453,4 @@ build.bat            :: 或：dotnet build src\HD2QD.LobbyBrowser.csproj -c Rele
 管理器的 `run_command` 子进程里，独立版用 `--scan` 重启自己。
 `tests\Verify.exe <dll>` 按
 [docs/plugin-authors.md](https://github.com/ahe-meow/hd2qd-plugins/blob/main/docs/plugin-authors.md)
-检查契约；`--offline` 跳过真实扫描，`--window` 打开窗口并写出 `window.png`。
+检查契约；`--offline` 跳过真实扫描（仍会让扫描命令拒绝一个坏请求，不碰 Steam），`--window` 打开窗口并写出 `window.png`。

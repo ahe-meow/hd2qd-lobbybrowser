@@ -95,7 +95,7 @@ namespace Hd2Qd.LobbyBrowser
                 watchdog.Start();
 
                 string line;
-                var answered = false;         // the helper said final (or failed): stop waiting
+                var answered = false;         // the scan process said final (or failed): stop waiting
                 var progressed = false;       // it had begun: Steam was up and planets were asked
                 while ((line = process.StandardOutput.ReadLine()) != null)
                 {

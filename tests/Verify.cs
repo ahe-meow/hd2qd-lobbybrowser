@@ -13,8 +13,9 @@ namespace Hd2Qd.Verify
 {
     /// <summary>Checks a built plugin against the contract in docs/plugin-authors.md of
     /// hd2qd-plugins, then runs one live scan through its own Run command. Usage:
-    /// Verify.exe &lt;HD2QD.*.dll&gt; [--offline|--scan|--run-scan]; --offline skips the live scan,
-    /// --scan runs the scan command here and prints the lines it wrote, nothing else,
+    /// Verify.exe &lt;HD2QD.*.dll&gt; [--offline|--scan|--run-scan]; --offline skips the live scan
+    /// (the scan command is still started once with a request it must refuse, which needs no
+    /// Steam), --scan runs the scan command here and prints the lines it wrote, nothing else,
     /// --run-scan calls the plugin's public Run("scan") entry point and exits with its code.</summary>
     static class Verify
     {
@@ -46,23 +47,11 @@ namespace Hd2Qd.Verify
             var request = Console.IsInputRedirected ? Console.In.ReadToEnd().Trim() : "";
             if (request == "") request = "{\"lang\":\"zh-CN\",\"home\":\"" + Home().Replace("\\", "/")
                 + "\",\"filters\":{\"planets\":[],\"difficulties\":[],\"publicOnly\":true}}";
-            var exe = Assembly.GetEntryAssembly().Location;
-            var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = exe, Arguments = "--scan-stdin \"" + dll + "\"",
-                WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8,
-            });
+            var process = StartScan(Assembly.GetEntryAssembly().Location, "--scan-stdin", dll, request);
             if (process == null) { Check("scan command runs", false, "the scan process did not start"); return 1; }
             process.ErrorDataReceived += (s, e) => { if (e.Data != null) Console.WriteLine("      err: " + e.Data); };
             process.BeginErrorReadLine();
-            var bytes = System.Text.Encoding.UTF8.GetBytes(request);
-            process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
-            process.StandardInput.BaseStream.Flush();
-            process.StandardInput.Close();
-            var text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit(150000);
+            var text = Finish(process, process.StandardOutput.ReadToEndAsync(), 150000);
             foreach (var line in text.Split('\n'))
                 if (line.Trim() != "") Console.WriteLine(line.TrimEnd());
             Console.WriteLine("      exit=" + process.ExitCode);
@@ -484,17 +473,17 @@ namespace Hd2Qd.Verify
                 "qiyou=" + qiyou + " tap=" + tap + " lan=" + lan);
         }
 
-        /// <summary>The live check's run_command: this program again with --scan, no window. The
-        /// request is its standard input, written and closed here (the manager does that for the
-        /// plugin); Helper.Scan reads the Json lines it writes. Throws when it cannot start, which
-        /// Helper.Scan reports as the scan's error.</summary>
-        static System.Diagnostics.Process RunScan(string dll, string request)
+        /// <summary>The scan's process, started the way a manager's run_command starts one: a
+        /// program again in <paramref name="mode"/>, the request on its standard input, written and
+        /// closed here (the manager does that for the plugin). The argument is built in one place,
+        /// so a child that would start without its mode is visible here. Null when it did not
+        /// start.</summary>
+        static System.Diagnostics.Process StartScan(string exe, string mode, string dll, string request)
         {
-            var exe = Assembly.GetEntryAssembly().Location;
             var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
                 FileName = exe,
-                Arguments = "--scan \"" + dll + "\"",
+                Arguments = dll == null ? mode : mode + " \"" + dll + "\"",
                 WorkingDirectory = Path.GetDirectoryName(exe),
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -504,11 +493,38 @@ namespace Hd2Qd.Verify
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
                 StandardErrorEncoding = System.Text.Encoding.UTF8,
             });
-            if (process == null) throw new InvalidOperationException("the scan did not start");
+            if (process == null) return null;
             var bytes = System.Text.Encoding.UTF8.GetBytes(request);
             process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
             process.StandardInput.BaseStream.Flush();
             process.StandardInput.Close();
+            return process;
+        }
+
+        /// <summary>A started scan's stdout, waited for bounded: ReadToEnd alone returns only when
+        /// the child closes the pipe, i.e. when it has exited, so a timeout after it could never
+        /// fire. A child still running at the timeout is killed, as the manager's own watchdog
+        /// ends a silent scan.</summary>
+        static string Finish(System.Diagnostics.Process process, System.Threading.Tasks.Task<string> pending, int timeout)
+        {
+            if (!process.WaitForExit(timeout))
+            {
+                try { process.Kill(); } catch { }
+                process.WaitForExit(5000);
+            }
+            // the pipe closes with the process, so this bound only matters if the pipe is lost
+            try { return pending.Wait(5000) ? pending.Result : ""; }
+            catch { return ""; }
+        }
+
+        /// <summary>The live check's run_command: this program again with --scan, no window. The
+        /// request is its standard input, written and closed here (the manager does that for the
+        /// plugin); Helper.Scan reads the Json lines it writes. Throws when it cannot start, which
+        /// Helper.Scan reports as the scan's error.</summary>
+        static System.Diagnostics.Process RunScan(string dll, string request)
+        {
+            var process = StartScan(Assembly.GetEntryAssembly().Location, "--scan", dll, request);
+            if (process == null) throw new InvalidOperationException("the scan did not start");
             return process;
         }
 
@@ -558,29 +574,24 @@ namespace Hd2Qd.Verify
 
         /// <summary>The entry point the migration hangs on: Plugin.Run("scan", …) in a process of
         /// its own, the request piped in as run_command writes it. No manager is faked — the child
-        /// calls the plugin's public Run itself — and without Steam the scan may fail, but it must
-        /// still say ready and final: the framing is what this check proves.</summary>
-        static void CheckScanEntryPoint(string dll)
+        /// calls the plugin's public Run itself. Offline the request is one the scan must refuse,
+        /// which it decides before Steam is asked, so the framing is checked with no Steam session;
+        /// live the request is real, so the scan may fail without Steam, but it must still say
+        /// ready and final.</summary>
+        static void CheckScanEntryPoint(string dll, bool offline)
         {
-            var exe = Assembly.GetEntryAssembly().Location;
-            var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = exe, Arguments = "--run-scan \"" + dll + "\"",
-                WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8,
-            });
-            if (process == null) { Check("Plugin.Run(\"scan\") answers in a process of its own", false, "the scan process did not start"); return; }
+            var request = offline
+                ? "{"
+                : "{\"lang\":\"zh-CN\",\"home\":\"" + Home().Replace("\\", "/")
+                    + "\",\"filters\":{\"planets\":[],\"difficulties\":[],\"publicOnly\":true}}";
+            var what = offline
+                ? "Plugin.Run(\"scan\") refuses a broken request in a process of its own"
+                : "Plugin.Run(\"scan\") answers in a process of its own";
+            var process = StartScan(Assembly.GetEntryAssembly().Location, "--run-scan", dll, request);
+            if (process == null) { Check(what, false, "the scan process did not start"); return; }
             process.ErrorDataReceived += (s, e) => { if (e.Data != null) Console.WriteLine("      err: " + e.Data); };
             process.BeginErrorReadLine();
-            var request = "{\"lang\":\"zh-CN\",\"home\":\"" + Home().Replace("\\", "/")
-                + "\",\"filters\":{\"planets\":[],\"difficulties\":[],\"publicOnly\":true}}";
-            var bytes = System.Text.Encoding.UTF8.GetBytes(request);
-            process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
-            process.StandardInput.BaseStream.Flush();
-            process.StandardInput.Close();
-            var text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit(150000);
+            var text = Finish(process, process.StandardOutput.ReadToEndAsync(), 150000);
             // a scan line can carry hundreds of rooms: echo the framing, not the whole list
             var lines = text.Split('\n').Where(l => l.Trim() != "").Select(l => l.TrimEnd()).ToArray();
             for (var i = 0; i < lines.Length; i++)
@@ -588,8 +599,39 @@ namespace Hd2Qd.Verify
                     Console.WriteLine("      " + (lines[i].Length > 200 ? lines[i].Substring(0, 200) + " …" : lines[i]));
             var ready = text.Contains("\"ready\"");
             var final = text.Contains("\"final\"");
-            Check("Plugin.Run(\"scan\") answers in a process of its own", ready && final,
-                "ready=" + ready + " final=" + final + " exit=" + process.ExitCode);
+            var error = text.Contains("\"error\"");
+            Check(what, offline ? final && error && !ready && process.ExitCode == 1 : ready && final,
+                "ready=" + ready + " final=" + final + " error=" + error + " exit=" + process.ExitCode);
+        }
+
+        /// <summary>The stand-alone build's own scan: the exe restarts itself with --scan, so its
+        /// ProcessStartInfo must say so — without the argument the child skips the scan branch,
+        /// opens a second window and never answers. The source line is checked wherever the build
+        /// ran; the sibling exe, when the build left one beside the DLL, is asked to refuse a
+        /// broken request, which proves the argument reaches the scan branch and needs no Steam.</summary>
+        static void CheckStandalone(string dll)
+        {
+            const string sourceCheck = "stand-alone restarts itself with --scan";
+            var source = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(dll), "..", "standalone", "Program.cs"));
+            if (!File.Exists(source)) { Check(sourceCheck, false, "source not found: " + source); return; }
+            var program = File.ReadAllText(source);
+            Check(sourceCheck, program.Contains("Arguments = \"--scan\""),
+                program.Contains("Arguments = \"--scan\"") ? "" : "SelfScan's ProcessStartInfo has no Arguments = \"--scan\"");
+
+            const string behaviorCheck = "stand-alone scan refuses a broken request";
+            var exe = Path.Combine(Path.GetDirectoryName(dll), "HD2QD.LobbyBrowser.exe");
+            if (!File.Exists(exe))
+            {
+                Console.WriteLine("SKIP  " + behaviorCheck + ": " + Path.GetFileName(exe) + " is not beside the DLL");
+                return;
+            }
+            var process = StartScan(exe, "--scan", null, "{");
+            if (process == null) { Check(behaviorCheck, false, "the scan process did not start"); return; }
+            var text = Finish(process, process.StandardOutput.ReadToEndAsync(), 30000);
+            var final = text.Contains("\"final\"");
+            var error = text.Contains("\"error\"");
+            Check(behaviorCheck, final && error && process.ExitCode == 1,
+                "final=" + final + " error=" + error + " exit=" + process.ExitCode);
         }
 
         /// <summary>Steam's relay latency path: the scan packs four-character POP ids the way
@@ -624,7 +666,7 @@ namespace Hd2Qd.Verify
                 Check("steam networking utils getters", symbols.Contains("SteamAPI_SteamNetworkingUtils_v003")
                     && symbols.Contains("SteamAPI_SteamNetworkingUtils_SteamAPI_v004"));
 
-                // the map the helper sends lands in ScanResult; the old probe is not in the DLL
+                // the map the scan process sends lands in ScanResult; the old probe is not in the DLL
                 var helper = asm.GetType("Hd2Qd.LobbyBrowser.Helper");
                 var resultType = asm.GetType("Hd2Qd.LobbyBrowser.ScanResult");
                 var read = helper != null ? helper.GetMethod("Read", flags) : null;
@@ -1756,7 +1798,8 @@ namespace Hd2Qd.Verify
             CheckPingRoute(asm);
             CheckSteamPings(asm);
             CheckScanCommand(asm);
-            CheckScanEntryPoint(path);
+            CheckScanEntryPoint(path, offline);
+            CheckStandalone(path);
             CheckRoomEstimates(asm);
             CheckIncrementalScanProtocol(asm);
             CheckIncrementalUiState(asm);

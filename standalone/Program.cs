@@ -175,6 +175,7 @@ namespace Hd2Qd.LobbyBrowser
             var process = Process.Start(new ProcessStartInfo
             {
                 FileName = exe,
+                Arguments = "--scan",
                 WorkingDirectory = Path.GetDirectoryName(exe),
                 UseShellExecute = false,
                 CreateNoWindow = true,
