@@ -100,6 +100,8 @@ namespace Hd2Qd.LobbyBrowser
     internal sealed class LobbyPage
     {
         const string Upstream = "https://github.com/QLongYan/HD2LobbyBrowser";
+        const string Bilibili = "https://space.bilibili.com/38739761";
+        static bool _aboutShown;                 // one auto-open per process, the first open
 
         enum Sort { Planet, Front, Diff, Members, Mission, Privacy, Platform, Region, Ping, Host, Age }
 
@@ -163,6 +165,7 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _presetButton;
         readonly Button _join;
         readonly Button _aboutButton;
+        readonly Button _randomButton;
         Popup _openPopup;
         ContextMenu _openMenu;
         readonly Func<string, string, string, string> _askText;
@@ -175,6 +178,8 @@ namespace Hd2Qd.LobbyBrowser
         readonly HashSet<string> _regions = new HashSet<string>();      // upstream: region codes
         readonly HashSet<int> _difficulties = new HashSet<int>();       // V28: 0 = any
         string _selfLobby = "";                                          // V28: my current lobby
+        int _randMin = 1;                                                // V33: random join's age range
+        int _randMax = 15;
         Room _selfRoom;                                                  // kept across refreshes
         List<Room> _rooms = new List<Room>();
         Dictionary<int, List<string>> _effects = new Dictionary<int, List<string>>();  // V27: planet -> variants
@@ -271,8 +276,12 @@ namespace Hd2Qd.LobbyBrowser
             _join.Click += (s, e) => Join();
 
             _aboutButton = Farm(Words.Get(lang, "about"), "Ghost");
-            _aboutButton.ToolTip = Words.Get(lang, "about_open");
+            _aboutButton.ToolTip = Words.Get(lang, "about_title");
             _aboutButton.Click += (s, e) => PickAbout();
+
+            _randomButton = Farm(Words.Get(lang, "rand_btn"), "Ghost");
+            _randomButton.ToolTip = Words.Get(lang, "rand_tip");
+            _randomButton.Click += (s, e) => PickRandom();
 
             // two groups on one line — the menus and the switches — with a hairline between them
             var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -327,6 +336,8 @@ namespace Hd2Qd.LobbyBrowser
             line.Children.Add(_join);
             DockPanel.SetDock(_aboutButton, Dock.Right);
             line.Children.Add(_aboutButton);
+            DockPanel.SetDock(_randomButton, Dock.Right);
+            line.Children.Add(_randomButton);
             line.Children.Add(info);
 
             // Only one row here. The progress hairline lives in its own row on the root below.
@@ -355,6 +366,12 @@ namespace Hd2Qd.LobbyBrowser
             root.Children.Add(bottom);
             root.Children.Add(_progressTrack);
             Root = root;
+            // the first open of the process says who wrote this; later opens stay quiet
+            if (!_aboutShown)
+            {
+                _aboutShown = true;
+                Root.Loaded += (s, e) => Root.Dispatcher.BeginInvoke(new Action(PickAbout), DispatcherPriority.ApplicationIdle);
+            }
 
             BuildHeader();
             UpdateFilterLabels();
@@ -627,7 +644,8 @@ namespace Hd2Qd.LobbyBrowser
             WatchPopup(popup);
         }
 
-        /// <summary>The upstream credit, one click away without taking room from the filter row.</summary>
+        /// <summary>Who ported this, the author's Bilibili page, and the upstream repository —
+        /// one click away without taking room from the filter row.</summary>
         void PickAbout()
         {
             CloseFloats();
@@ -636,18 +654,19 @@ namespace Hd2Qd.LobbyBrowser
                 PlacementTarget = _aboutButton, Placement = PlacementMode.Top, VerticalOffset = 6,
                 StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
             };
-            var link = new Hyperlink(new Run(Words.Get(_lang, "about_source")))
+            TextBlock Lead(string label, string url, string tip)
             {
-                NavigateUri = new Uri(Upstream),
-                ToolTip = Words.Get(_lang, "about_open"),
-            };
-            link.Click += (s, e) =>
-            {
-                try { Process.Start(new ProcessStartInfo { FileName = Upstream, UseShellExecute = true }); }
-                catch { }
-            };
-            var source = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 6) };
-            source.Inlines.Add(link);
+                var link = new Hyperlink(new Run(url)) { NavigateUri = new Uri(url), ToolTip = Words.Get(_lang, tip) };
+                link.Click += (s, e) =>
+                {
+                    try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
+                    catch { }
+                };
+                var line = new TextBlock { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+                line.Inlines.Add(new Run(Words.Get(_lang, label)) { Foreground = Theme.B("Muted") });
+                line.Inlines.Add(link);
+                return line;
+            }
             var body = new StackPanel
             {
                 Children =
@@ -659,17 +678,145 @@ namespace Hd2Qd.LobbyBrowser
                         Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 8, 0, 0),
                     },
-                    source,
+                    Lead("about_bili_label", Bilibili, "about_bili_open"),
+                    new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
+                    Theme.Words(Words.Get(_lang, "about_upstream_title"), 13, Theme.B("Ink"), true),
                     new TextBlock
                     {
-                        Text = Words.Get(_lang, "about_detail"), FontSize = 12,
+                        Text = Words.Get(_lang, "about_upstream_detail"), FontSize = 12,
                         Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 0),
                     },
+                    Lead("about_repo_label", Upstream, "about_repo_open"),
                 },
             };
             var card = Theme.Card(body, 14);
             card.Width = 360;
             popup.Child = card;
+            popup.IsOpen = true;
+            _openPopup = popup;
+            WatchPopup(popup);
+        }
+
+        /// <summary>V33: join a room from the filtered rows by the age range a preset keeps: the
+        /// count says what is left before the click, and Go is dead while nothing matches.</summary>
+        void PickRandom()
+        {
+            CloseFloats();
+            var popup = new Popup
+            {
+                PlacementTarget = _randomButton, Placement = PlacementMode.Top, VerticalOffset = 6,
+                StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+            };
+            var min = _randMin;
+            var max = _randMax;
+            RandomJoin.Normalize(ref min, ref max);
+            var minValue = new TextBlock
+            {
+                FontSize = 12, Foreground = Theme.B("Ink"), MinWidth = 26,
+                TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            };
+            var maxValue = new TextBlock
+            {
+                FontSize = 12, Foreground = Theme.B("Ink"), MinWidth = 26,
+                TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            };
+            var count = new TextBlock { FontSize = 12, Foreground = Theme.B("Muted"), Margin = new Thickness(0, 10, 0, 0) };
+            var go = new Button
+            {
+                Content = Words.Get(_lang, "rand_go"), Style = Theme.S("Primary"),
+                MinHeight = 34, Padding = new Thickness(16, 0, 16, 0),
+            };
+            Chrome.Name(go, Words.Get(_lang, "rand_go"), "rand_go");
+            var cancel = new Button
+            {
+                Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
+                MinHeight = 34, Padding = new Thickness(14, 0, 14, 0),
+            };
+            Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "rand_cancel");
+            var minSlider = new Slider
+            {
+                Style = Theme.S("Range"), Minimum = 0, Maximum = 60, Value = min,
+                IsSnapToTickEnabled = true, TickFrequency = 1, Width = 150,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var maxSlider = new Slider
+            {
+                Style = Theme.S("Range"), Minimum = 0, Maximum = 60, Value = max,
+                IsSnapToTickEnabled = true, TickFrequency = 1, Width = 150,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            DockPanel Row(string label, Slider slider, TextBlock value)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+                DockPanel.SetDock(value, Dock.Right);
+                row.Children.Add(value);
+                row.Children.Add(new TextBlock
+                {
+                    Text = label, FontSize = 12, Foreground = Theme.B("Muted"),
+                    Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                });
+                row.Children.Add(slider);
+                return row;
+            }
+            void Sync()
+            {
+                var lo = (int)minSlider.Value;
+                var hi = (int)maxSlider.Value;
+                RandomJoin.Normalize(ref lo, ref hi);
+                if (minSlider.Value != lo) minSlider.Value = lo;
+                if (maxSlider.Value != hi) maxSlider.Value = hi;
+                minValue.Text = lo.ToString(CultureInfo.InvariantCulture);
+                maxValue.Text = hi.ToString(CultureInfo.InvariantCulture);
+                var matches = RandomJoin.Pool(FilteredRooms(), lo, hi, _selfLobby).Count;
+                count.Text = Words.F(_lang, "rand_count", matches);
+                go.IsEnabled = matches > 0;
+            }
+            minSlider.ValueChanged += (s, e) => Sync();
+            maxSlider.ValueChanged += (s, e) => Sync();
+            go.Click += (s, e) =>
+            {
+                var room = RandomJoin.Pick(FilteredRooms(), (int)minSlider.Value, (int)maxSlider.Value, _selfLobby);
+                if (room == null) { SetStatus(Words.Get(_lang, "rand_none")); return; }
+                popup.IsOpen = false;
+                // the pinned/sorted list may hold another object for the same lobby
+                var shown = (_list.ItemsSource as IEnumerable<Room>)?.FirstOrDefault(r => r.Lobby == room.Lobby);
+                if (shown != null) _list.SelectedItem = shown;
+                JoinRoom(room);
+            };
+            cancel.Click += (s, e) => popup.IsOpen = false;
+            var footer = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+            DockPanel.SetDock(go, Dock.Right);
+            footer.Children.Add(go);
+            DockPanel.SetDock(cancel, Dock.Right);
+            footer.Children.Add(cancel);
+            var body = new StackPanel
+            {
+                Children =
+                {
+                    Chrome.Title(Words.Get(_lang, "rand_title")),
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "rand_desc"), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 0),
+                    },
+                    Row(Words.Get(_lang, "rand_min"), minSlider, minValue),
+                    Row(Words.Get(_lang, "rand_max"), maxSlider, maxValue),
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "rand_tip"), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 10, 0, 0),
+                    },
+                    count,
+                    footer,
+                },
+            };
+            var card = Theme.Card(body, 14);
+            card.Width = 360;
+            popup.Child = card;
+            Sync();
             popup.IsOpen = true;
             _openPopup = popup;
             WatchPopup(popup);
@@ -1108,6 +1255,8 @@ namespace Hd2Qd.LobbyBrowser
             Missions = _missions.ToList(),
             Sort = (int)_sort,
             SortDesc = _sortDesc,
+            RandMin = _randMin,
+            RandMax = _randMax,
         };
 
         void ApplyPreset(Preset preset)
@@ -1138,6 +1287,9 @@ namespace Hd2Qd.LobbyBrowser
             foreach (var hash in preset.Missions) _missions.Add(hash);
             _sort = (Sort)preset.Sort;
             _sortDesc = preset.SortDesc;
+            _randMin = preset.RandMin;
+            _randMax = preset.RandMax;
+            RandomJoin.Normalize(ref _randMin, ref _randMax);
             ClampScan();
             BuildHeader();
             UpdateFilterLabels();
@@ -1249,14 +1401,19 @@ namespace Hd2Qd.LobbyBrowser
                 if (seen.Add(room.Lobby)) target.Add(room);
         }
 
+        /// <summary>The rows the filters leave, before sorting and before this player's room is
+        /// pinned — also what the random join draws from.</summary>
+        List<Room> FilteredRooms() =>
+            _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)
+                && r.MatchesToggles(_publicOnly.IsChecked == true, _hideNoSession.IsChecked == true,
+                    _hideFull.IsChecked == true, _sosOnly.IsChecked == true)).ToList();
+
         /// <summary>The rows as the filters leave them, sorted, with this player's room pinned:
         /// what the list shows and what the count in the status bar speaks of. While a scan is
         /// running the count becomes "found so far" and leaves the progress bar untouched.</summary>
         void ShowRows(bool incremental = false)
         {
-            var rooms = _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)
-                && r.MatchesToggles(_publicOnly.IsChecked == true, _hideNoSession.IsChecked == true,
-                    _hideFull.IsChecked == true, _sosOnly.IsChecked == true)).ToList();
+            var rooms = FilteredRooms();
             rooms.Sort(Compare);
             // V28: the room you joined stays at the top even after a refresh, and even when a
             // filter would otherwise hide it — the cached room is used when it is not in the list.
@@ -1727,12 +1884,21 @@ namespace Hd2Qd.LobbyBrowser
                 SetStatus(Words.Get(_lang, "no_selection"));
                 return;
             }
+            JoinRoom(room);
+        }
+
+        /// <summary>One room, whichever way it was picked (a row, the random join). A closed game
+        /// is started by Steam, so a scan child still holding Steamworks for the game's App ID is
+        /// ended first: Steam shows that child as the running game and sends the lobby there.</summary>
+        void JoinRoom(Room room)
+        {
             var url = JoinLink.Url(room.Lobby, room.HostId, _self);
             var where = room.PlanetText + " · " + room.DifficultyText;
             try
             {
                 var running = GameRunning();
                 SetStatus(Words.F(_lang, running ? "join_sent" : "join_launching", where));
+                if (!running) StopScan();
                 Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
                 if (!running) WatchLaunch();
             }
@@ -1740,6 +1906,17 @@ namespace Hd2Qd.LobbyBrowser
             {
                 SetStatus(e.Message);
             }
+        }
+
+        /// <summary>Take the scan process in flight and end it before Steam starts the game; the
+        /// scan task itself learns nothing and finishes with an empty result.</summary>
+        void StopScan()
+        {
+            var scan = _scanProcess;
+            _scanProcess = null;
+            if (scan == null) return;
+            try { scan.Kill(); scan.WaitForExit(2000); } catch { }
+            try { scan.Dispose(); } catch { }
         }
 
         /// <summary>Steam was asked to start the game and enter the lobby: say so if it never

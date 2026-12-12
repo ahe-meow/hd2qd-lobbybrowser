@@ -42,6 +42,7 @@
     <Compile Include="..\src\Ping.cs" Link="Ping.cs" />
     <Compile Include="..\src\Platforms.cs" Link="Platforms.cs" />
     <Compile Include="..\src\Presets.cs" Link="Presets.cs" />
+    <Compile Include="..\src\RandomJoin.cs" Link="RandomJoin.cs" />
     <Compile Include="..\src\ScanCommand.cs" Link="ScanCommand.cs" />
     <Compile Include="..\src\Scanner.cs" Link="Scanner.cs" />
     <Compile Include="..\src\ScanSettings.cs" Link="ScanSettings.cs" />

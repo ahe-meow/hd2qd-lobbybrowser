@@ -27,6 +27,9 @@ namespace Hd2Qd.LobbyBrowser
         internal List<string> Missions = new List<string>();
         internal int Sort;
         internal bool SortDesc;
+        /// <summary>V33: the random join's age range, in minutes.</summary>
+        internal int RandMin = 1;
+        internal int RandMax = 15;
 
         internal Dictionary<string, object> ToJson() => new Dictionary<string, object>
         {
@@ -47,6 +50,8 @@ namespace Hd2Qd.LobbyBrowser
             ["missions"] = new List<object>(Missions),
             ["sort"] = Sort,
             ["sortDesc"] = SortDesc,
+            ["randMin"] = RandMin,
+            ["randMax"] = RandMax,
         };
 
         internal static Preset FromJson(Dictionary<string, object> d)
@@ -73,6 +78,10 @@ namespace Hd2Qd.LobbyBrowser
             preset.SosOnly = Flag(d, "sosOnly", false);
             preset.Sort = Number(d, "sort");
             preset.SortDesc = Flag(d, "sortDesc", false);
+            // an older file has no range: 1–15 minutes, the recommended one
+            preset.RandMin = Number(d, "randMin", 1);
+            preset.RandMax = Number(d, "randMax", 15);
+            RandomJoin.Normalize(ref preset.RandMin, ref preset.RandMax);
             if (d.TryGetValue("planets", out var planets) && planets is System.Collections.IList picked)
                 foreach (var p in picked)
                     if (p != null) preset.Planets.Add(Convert.ToInt32(p));
@@ -90,6 +99,9 @@ namespace Hd2Qd.LobbyBrowser
 
         static int Number(Dictionary<string, object> d, string key) =>
             d.TryGetValue(key, out var v) && v != null ? Convert.ToInt32(v) : 0;
+
+        static int Number(Dictionary<string, object> d, string key, int fallback) =>
+            d.TryGetValue(key, out var v) && v != null ? Convert.ToInt32(v) : fallback;
 
         static bool Flag(Dictionary<string, object> d, string key, bool fallback) =>
             d.TryGetValue(key, out var v) && v is bool b ? b : fallback;

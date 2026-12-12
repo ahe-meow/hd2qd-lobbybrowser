@@ -123,8 +123,12 @@ namespace Hd2Qd.Verify
                 type.GetField("SortDesc", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(one, true);
                 var mapExField = type.GetField("MapExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
                 var varExField = type.GetField("VarExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var randMinField = type.GetField("RandMin", BindingFlags.NonPublic | BindingFlags.Instance);
+                var randMaxField = type.GetField("RandMax", BindingFlags.NonPublic | BindingFlags.Instance);
                 if (mapExField != null) ((System.Collections.IList)mapExField.GetValue(one)).Add(3);
                 if (varExField != null) ((System.Collections.IList)varExField.GetValue(one)).Add("jet");
+                randMinField?.SetValue(one, 5);
+                randMaxField?.SetValue(one, 30);
                 list.Add(one);
 
                 var two = Activator.CreateInstance(type, true);
@@ -148,13 +152,87 @@ namespace Hd2Qd.Verify
                     ? ((System.Collections.IList)varExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
                 var triPreset = savedMapEx.SequenceEqual(new object[] { 3 })
                     && savedVarEx.SequenceEqual(new object[] { "jet" });
+                // V33: the random join's age range is part of a preset; an older file gets 1/15
+                var randMin = first != null && randMinField != null ? (int)randMinField.GetValue(first) : -1;
+                var randMax = first != null && randMaxField != null ? (int)randMaxField.GetValue(first) : -1;
+                var fromJson = type.GetMethod("FromJson", BindingFlags.NonPublic | BindingFlags.Static);
+                var legacy = fromJson?.Invoke(null, new object[] { new Dictionary<string, object> { ["name"] = "old" } });
+                var legacyMin = legacy != null && randMinField != null ? (int)randMinField.GetValue(legacy) : -1;
+                var legacyMax = legacy != null && randMaxField != null ? (int)randMaxField.GetValue(legacy) : -1;
                 Check("presets round trip", saved == null && back != null && back.Count == 2 && name == "深夜刷样本"
-                    && difficulty == 7 && planets == 1 && regionCount == 2 && sos && triPreset,
-                    "saved=" + (saved ?? "ok") + " count=" + (back == null ? -1 : back.Count) + " tri=" + triPreset);
+                    && difficulty == 7 && planets == 1 && regionCount == 2 && sos && triPreset
+                    && randMin == 5 && randMax == 30 && legacyMin == 1 && legacyMax == 15,
+                    "saved=" + (saved ?? "ok") + " count=" + (back == null ? -1 : back.Count) + " tri=" + triPreset
+                    + " rand=" + randMin + "/" + randMax + " legacy=" + legacyMin + "/" + legacyMax);
             }
             catch (Exception e)
             {
                 Check("presets round trip", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>V33: the random join's pool — the age range in minutes over rooms whose Age is
+        /// in seconds, this player's own lobby left out — and its pick: the freshest batch, then
+        /// the lower ping (250 for one Steam did not answer), then the fewer players.</summary>
+        static void CheckRandomJoin(Assembly asm)
+        {
+            try
+            {
+                var type = asm.GetType("Hd2Qd.LobbyBrowser.RandomJoin", false);
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var pick = type?.GetMethod("Pick", flags);
+                var pool = type?.GetMethod("Pool", flags);
+                var normalize = type?.GetMethod("Normalize", flags);
+                if (pick == null || pool == null || normalize == null || roomType == null)
+                { Check("random join pools and picks", false, "RandomJoin missing"); return; }
+                var instance = BindingFlags.NonPublic | BindingFlags.Instance;
+                object Room(ulong lobby, long age, int members, int? ping)
+                {
+                    var room = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("Lobby", instance).SetValue(room, lobby);
+                    roomType.GetField("Age", instance).SetValue(room, age);
+                    roomType.GetField("Members", instance).SetValue(room, members);
+                    roomType.GetField("Ping", instance).SetValue(room, ping);
+                    return room;
+                }
+                var listType = typeof(List<>).MakeGenericType(roomType);
+                System.Collections.IList Rooms(params object[] rooms)
+                {
+                    var list = (System.Collections.IList)Activator.CreateInstance(listType);
+                    foreach (var room in rooms) list.Add(room);
+                    return list;
+                }
+                ulong Picked(System.Collections.IList rooms, int min, int max, string self)
+                {
+                    var room = pick.Invoke(null, new object[] { rooms, min, max, self });
+                    return room == null ? 0 : (ulong)roomType.GetField("Lobby", instance).GetValue(room);
+                }
+                int Pooled(System.Collections.IList rooms, int min, int max, string self) =>
+                    ((System.Collections.ICollection)pool.Invoke(null, new object[] { rooms, min, max, self })).Count;
+
+                var a = Room(1, 60, 1, 100);
+                var b = Room(2, 70, 2, 50);
+                var c = Room(3, 90, 1, null);
+                var d = Room(4, 300, 1, 10);
+                var self = Room(5, 65, 1, 1);
+                var all = Rooms(a, b, c, d, self);
+                var withSelf = Picked(all, 1, 15, "5");
+                var swapped = Picked(all, 15, 1, "5");
+                var poolOut = Pooled(all, 1, 15, "5");
+                var poolIn = Pooled(all, 1, 15, "");
+                var none = Picked(Rooms(d), 0, 1, "5");
+                var x = Room(6, 100, 3, 50);
+                var y = Room(7, 100, 1, 50);
+                var fewer = Picked(Rooms(x, y), 1, 15, "");
+                Check("random join pools and picks",
+                    withSelf == 2 && swapped == 2 && poolOut == 4 && poolIn == 5 && none == 0 && fewer == 7,
+                    "self=" + withSelf + " swapped=" + swapped + " pool=" + poolOut + "/" + poolIn +
+                    " none=" + none + " fewer=" + fewer);
+            }
+            catch (Exception e)
+            {
+                Check("random join pools and picks", false, (e.InnerException ?? e).Message);
             }
         }
 
@@ -1618,17 +1696,32 @@ namespace Hd2Qd.Verify
                     pageText.Contains("DockPanel.SetDock(_refresh, Dock.Right)") &&
                     !pageText.Contains("bar.Children.Add(_refresh)"));
                 var aboutDock = pageText.IndexOf("DockPanel.SetDock(_aboutButton, Dock.Right)", StringComparison.Ordinal);
+                var randomDock = pageText.IndexOf("DockPanel.SetDock(_randomButton, Dock.Right)", StringComparison.Ordinal);
                 var infoLine = pageText.IndexOf("line.Children.Add(info)", StringComparison.Ordinal);
                 Check("about card credits upstream",
                     pageText.Contains("readonly Button _aboutButton") && pageText.Contains("void PickAbout()") &&
                     pageText.Contains("Placement = PlacementMode.Top") &&
                     pageText.Contains("const string Upstream = \"https://github.com/QLongYan/HD2LobbyBrowser\";") &&
-                    pageText.Contains("FileName = Upstream, UseShellExecute = true") &&
+                    pageText.Contains("https://space.bilibili.com/38739761") &&
+                    pageText.Contains("FileName = url, UseShellExecute = true") &&
+                    pageText.Contains("_aboutShown") && pageText.Contains("Root.Loaded") &&
                     pageText.Contains("DockPanel.SetDock(_join, Dock.Right)") &&
                     aboutDock > 0 && infoLine > aboutDock &&
-                    new[] { "about", "about_title", "about_credit", "about_source", "about_detail", "about_open" }
+                    new[] { "about_title", "about_credit", "about_bili_label", "about_bili_open",
+                            "about_upstream_title", "about_upstream_detail", "about_repo_label", "about_repo_open" }
                         .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")),
                     "dock=" + aboutDock + " info=" + infoLine);
+                Check("random join sits beside About",
+                    randomDock > aboutDock && infoLine > randomDock &&
+                    pageText.Contains("Farm(Words.Get(lang, \"rand_btn\"), \"Ghost\")") &&
+                    pageText.Contains("void PickRandom()") && pageText.Contains("RandomJoin.Pick(") &&
+                    pageText.Contains("RandomJoin.Pool("),
+                    "random=" + randomDock + " about=" + aboutDock);
+                Check("random join and author keys are translated",
+                    new[] { "rand_btn", "rand_title", "rand_desc", "rand_tip", "rand_none", "rand_count",
+                            "rand_min", "rand_max", "rand_go", "rand_cancel", "about_bili_label", "about_bili_open" }
+                        .All(k => Label("zh-CN", k) != k && Label("en", k) != k &&
+                            !string.IsNullOrEmpty(Label("zh-CN", k)) && !string.IsNullOrEmpty(Label("en", k))));
                 Check("worldwide scan reports a worldwide scan",
                     pageText.Contains("SetProgress(\"steam\", 0, 0, null, lang)") &&
                     pageText.Contains("found_world_ok") &&
@@ -1812,6 +1905,7 @@ namespace Hd2Qd.Verify
             Check("no other file needed beside it", beside.Length == 0, string.Join(", ", beside.Select(Path.GetFileName)));
 
             CheckPresets(asm);
+            CheckRandomJoin(asm);
             CheckData(asm);
             CheckFiles(asm);
             CheckMissionFeature(asm);
