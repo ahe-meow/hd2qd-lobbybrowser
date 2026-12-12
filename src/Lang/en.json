@@ -1,6 +1,6 @@
 {
   "title": "Lobby Browser",
-  "summary": "Lists the public Helldivers 2 lobbies with their planet, front, difficulty, mission, region and players, and joins the one you pick.",
+  "summary": "Lists Helldivers 2's public lobbies in a tab or a window — planet, front, difficulty, players, mission, region, SOS, ping, host and age; filter, sort, save presets and join with one click. Port of HD2 Lobby Browser (HD2LobbyBrowser) by QLongYan; author's Bilibili: space.bilibili.com/38739761.",
   "about": "About",
   "about_title": "About this plugin",
   "about_credit": "This plugin is a port of HD2 Lobby Browser (HD2LobbyBrowser) by QLongYan.",

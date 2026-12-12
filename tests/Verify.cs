@@ -1788,6 +1788,24 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>The card in the manager's plugin list must name the upstream project and
+        /// its author, in both languages, and stay inside the community list's 400 characters.</summary>
+        static void CheckSummary(Assembly asm)
+        {
+            var words = asm.GetType("Hd2Qd.LobbyBrowser.Words");
+            var get = words != null ? words.GetMethod("Get", BindingFlags.Public | BindingFlags.Static) : null;
+            if (get == null) { Check("summary names upstream and author", false, "Words.Get missing"); return; }
+            var en = (string)get.Invoke(null, new object[] { "en", "summary" });
+            var zh = (string)get.Invoke(null, new object[] { "zh-CN", "summary" });
+            var ok = en != null && zh != null
+                && en.Contains("QLongYan") && en.Contains("HD2LobbyBrowser")
+                && en.Contains("space.bilibili.com/38739761") && en.Length <= 400
+                && zh.Contains("QLongYan") && zh.Contains("HD2LobbyBrowser")
+                && zh.Contains("space.bilibili.com/38739761") && zh.Length <= 400;
+            Check("summary names upstream and author", ok,
+                "en=" + (en == null ? -1 : en.Length) + " zh=" + (zh == null ? -1 : zh.Length));
+        }
+
         static string Home()
         {
             var home = Path.Combine(Path.GetTempPath(), "hd2qd-lobbybrowser-verify");
@@ -1907,6 +1925,7 @@ namespace Hd2Qd.Verify
             CheckPresets(asm);
             CheckRandomJoin(asm);
             CheckData(asm);
+            CheckSummary(asm);
             CheckFiles(asm);
             CheckMissionFeature(asm);
             CheckPicker(asm);

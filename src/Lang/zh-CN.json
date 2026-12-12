@@ -1,6 +1,6 @@
 {
   "title": "大厅搜索器",
-  "summary": "列出《绝地潜兵2》的公开大厅及其星球、战线、难度、任务、地区和人数，选中即可加入。",
+  "summary": "把《绝地潜兵2》的公开大厅列成管理器的一个标签页或独立窗口：星球、战线、难度、人数、任务、区域、SOS、延迟、房主与时长，可筛选、排序、保存预设并一键加入。移植自 QLongYan 的 HD2 大厅搜索器（HD2LobbyBrowser）；作者 B 站主页：space.bilibili.com/38739761。",
   "about": "关于",
   "about_title": "关于本插件",
   "about_credit": "本插件移植自 QLongYan 的 HD2 大厅搜索器（HD2LobbyBrowser）。",
