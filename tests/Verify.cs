@@ -1696,7 +1696,6 @@ namespace Hd2Qd.Verify
                     pageText.Contains("DockPanel.SetDock(_refresh, Dock.Right)") &&
                     !pageText.Contains("bar.Children.Add(_refresh)"));
                 var aboutDock = pageText.IndexOf("DockPanel.SetDock(_aboutButton, Dock.Right)", StringComparison.Ordinal);
-                var randomDock = pageText.IndexOf("DockPanel.SetDock(_randomButton, Dock.Right)", StringComparison.Ordinal);
                 var infoLine = pageText.IndexOf("line.Children.Add(info)", StringComparison.Ordinal);
                 Check("about card credits upstream",
                     pageText.Contains("readonly Button _aboutButton") && pageText.Contains("void PickAbout()") &&
@@ -1705,18 +1704,40 @@ namespace Hd2Qd.Verify
                     pageText.Contains("https://space.bilibili.com/38739761") &&
                     pageText.Contains("FileName = url, UseShellExecute = true") &&
                     pageText.Contains("_aboutShown") && pageText.Contains("Root.Loaded") &&
-                    pageText.Contains("DockPanel.SetDock(_join, Dock.Right)") &&
+                    pageText.Contains("DockPanel.SetDock(_joinSplit, Dock.Right)") &&
                     aboutDock > 0 && infoLine > aboutDock &&
                     new[] { "about_title", "about_credit", "about_bili_label", "about_bili_open",
                             "about_upstream_title", "about_upstream_detail", "about_repo_label", "about_repo_open" }
                         .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")),
                     "dock=" + aboutDock + " info=" + infoLine);
-                Check("random join sits beside About",
-                    randomDock > aboutDock && infoLine > randomDock &&
-                    pageText.Contains("Farm(Words.Get(lang, \"rand_btn\"), \"Ghost\")") &&
-                    pageText.Contains("void PickRandom()") && pageText.Contains("RandomJoin.Pick(") &&
-                    pageText.Contains("RandomJoin.Pool("),
-                    "random=" + randomDock + " about=" + aboutDock);
+                Check("join split opens random join below",
+                    // the old bottom-row random button is gone for good
+                    !pageText.Contains("DockPanel.SetDock(_randomButton") &&
+                    !pageText.Contains("Farm(Words.Get(lang, \"rand_btn\"), \"Ghost\")") &&
+                    // Join and its arrow are two segments of one split container
+                    pageText.Contains("readonly Grid _joinSplit") &&
+                    pageText.Contains("readonly Button _joinArrow") &&
+                    pageText.Contains("_joinSplit.Children.Add(_join)") &&
+                    pageText.Contains("_joinSplit.Children.Add(_joinArrow)") &&
+                    // the dropdown hangs below the split; hover or a click on the arrow opens it
+                    pageText.Contains("PlacementTarget = _joinSplit, Placement = PlacementMode.Bottom") &&
+                    pageText.Contains("_joinArrow.MouseEnter +=") &&
+                    pageText.Contains("_joinArrow.Click +=") &&
+                    pageText.Contains("Chrome.Name(_joinArrow, Words.Get(_lang, \"rand_title\"), \"join_options\")") &&
+                    // its single Ghost item still runs the untouched random-join panel
+                    pageText.Contains("Farm(Words.Get(_lang, \"rand_btn\"), \"Ghost\")") &&
+                    pageText.Contains("Chrome.Name(rand, Words.Get(_lang, \"rand_btn\"), \"rand_join\")") &&
+                    pageText.Contains("void PickRandom()") &&
+                    pageText.Contains("RandomJoin.Pick(") && pageText.Contains("RandomJoin.Pool(") &&
+                    pageText.Contains("PlacementTarget = _joinSplit, Placement = PlacementMode.Top"),
+                    "Join must be a split with a bottom dropdown, not a second bottom-row button");
+                var syncJoin = pageText.IndexOf("void SyncJoin(Room room)", StringComparison.Ordinal);
+                var syncEnd = syncJoin < 0 ? -1 : pageText.IndexOf("\n        void ", syncJoin + 10, StringComparison.Ordinal);
+                var syncBody = syncJoin < 0 || syncEnd < 0 ? "" : pageText.Substring(syncJoin, syncEnd - syncJoin);
+                Check("join arrow stays enabled without a selected row",
+                    pageText.Contains("readonly Button _joinArrow") &&
+                    syncBody.Contains("_join.IsEnabled =") && !syncBody.Contains("_joinArrow"),
+                    "SyncJoin must only drive the primary Join segment");
                 Check("random join and author keys are translated",
                     new[] { "rand_btn", "rand_title", "rand_desc", "rand_tip", "rand_none", "rand_count",
                             "rand_min", "rand_max", "rand_go", "rand_cancel", "about_bili_label", "about_bili_open" }

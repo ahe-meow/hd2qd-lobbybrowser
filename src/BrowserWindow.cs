@@ -164,8 +164,14 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _regionButton;
         readonly Button _presetButton;
         readonly Button _join;
+        readonly Grid _joinSplit;
+        readonly Button _joinArrow;
+        readonly Popup _joinOptions;
+        readonly DispatcherTimer _joinCloseTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(180),
+        };
         readonly Button _aboutButton;
-        readonly Button _randomButton;
         Popup _openPopup;
         ContextMenu _openMenu;
         readonly Func<string, string, string, string> _askText;
@@ -275,13 +281,62 @@ namespace Hd2Qd.LobbyBrowser
             Chrome.Name(_join, Words.Get(lang, "join"), "join");
             _join.Click += (s, e) => Join();
 
+            // Join and its arrow are two halves of one yellow block. The arrow is never bound to
+            // Join's IsEnabled: random join does not need a selected row, and Join keeps the
+            // theme's own disabled state when it has none.
+            _joinSplit = new Grid { VerticalAlignment = VerticalAlignment.Center };
+            _joinSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _joinSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
+            _joinSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+            var joinDivider = new Border
+            {
+                Width = 1, Background = Theme.B("TapeInk"), VerticalAlignment = VerticalAlignment.Stretch,
+            };
+            _joinArrow = new Button
+            {
+                Content = new TextBlock { Text = "▾", FontSize = 11, Foreground = Theme.B("TapeInk") },
+                Style = Theme.S("Primary"), MinHeight = 40, Width = 32,
+                Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center,
+                ToolTip = Words.Get(lang, "rand_title"),
+            };
+            Chrome.Name(_joinArrow, Words.Get(_lang, "rand_title"), "join_options");
+            _joinSplit.Children.Add(_join);
+            _joinSplit.Children.Add(joinDivider);
+            _joinSplit.Children.Add(_joinArrow);
+            Grid.SetColumn(_join, 0);
+            Grid.SetColumn(joinDivider, 1);
+            Grid.SetColumn(_joinArrow, 2);
+
+            _joinOptions = new Popup
+            {
+                PlacementTarget = _joinSplit, Placement = PlacementMode.Bottom, VerticalOffset = 2,
+                StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+            };
+            WatchPopup(_joinOptions);
+            var rand = Farm(Words.Get(_lang, "rand_btn"), "Ghost");
+            Chrome.Name(rand, Words.Get(_lang, "rand_btn"), "rand_join");
+            rand.ToolTip = Words.Get(_lang, "rand_tip");
+            rand.Click += (s, e) => { _joinOptions.IsOpen = false; PickRandom(); };
+            _joinOptions.Child = Theme.Card(rand, 6);
+            _joinOptions.Child.MouseEnter += (s, e) => _joinCloseTimer.Stop();
+            _joinOptions.Child.MouseLeave += (s, e) => ArmJoinOptionsClose();
+            _joinSplit.MouseEnter += (s, e) => ShowJoinOptions();
+            _joinSplit.MouseLeave += (s, e) => ArmJoinOptionsClose();
+            _joinArrow.MouseEnter += (s, e) => ShowJoinOptions();
+            _joinArrow.Click += (s, e) =>
+            {
+                if (_joinOptions.IsOpen) _joinOptions.IsOpen = false;
+                else ShowJoinOptions();
+            };
+            _joinCloseTimer.Tick += (s, e) =>
+            {
+                _joinCloseTimer.Stop();
+                if (!_joinSplit.IsMouseOver && !_joinOptions.Child.IsMouseOver) _joinOptions.IsOpen = false;
+            };
+
             _aboutButton = Farm(Words.Get(lang, "about"), "Ghost");
             _aboutButton.ToolTip = Words.Get(lang, "about_title");
             _aboutButton.Click += (s, e) => PickAbout();
-
-            _randomButton = Farm(Words.Get(lang, "rand_btn"), "Ghost");
-            _randomButton.ToolTip = Words.Get(lang, "rand_tip");
-            _randomButton.Click += (s, e) => PickRandom();
 
             // two groups on one line — the menus and the switches — with a hairline between them
             var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -326,18 +381,17 @@ namespace Hd2Qd.LobbyBrowser
             table.Children.Add(body);
             var card = Theme.Card(table, 0);
 
-            // Status and the current operation are one stack on the left; Join is the single
-            // primary action on the right. Neither depends on the progress row being present.
+            // Status and the current operation are one stack on the left; the Join split is the
+            // rightmost primary action, with About just left of it. Dock.Right adds right-to-left,
+            // so the split goes in first. Neither depends on the progress row being present.
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             info.Children.Add(_status);
             info.Children.Add(_progressDetail);
             var line = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(_join, Dock.Right);
-            line.Children.Add(_join);
+            DockPanel.SetDock(_joinSplit, Dock.Right);
+            line.Children.Add(_joinSplit);
             DockPanel.SetDock(_aboutButton, Dock.Right);
             line.Children.Add(_aboutButton);
-            DockPanel.SetDock(_randomButton, Dock.Right);
-            line.Children.Add(_randomButton);
             line.Children.Add(info);
 
             // Only one row here. The progress hairline lives in its own row on the root below.
@@ -705,7 +759,7 @@ namespace Hd2Qd.LobbyBrowser
             CloseFloats();
             var popup = new Popup
             {
-                PlacementTarget = _randomButton, Placement = PlacementMode.Top, VerticalOffset = 6,
+                PlacementTarget = _joinSplit, Placement = PlacementMode.Top, VerticalOffset = 6,
                 StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
             };
             var min = _randMin;
@@ -976,6 +1030,24 @@ namespace Hd2Qd.LobbyBrowser
         {
             if (popup == null) return;
             popup.Closed += (s, e) => { if (ReferenceEquals(_openPopup, popup)) _openPopup = null; };
+        }
+
+        /// <summary>The Join split's dropdown opens below on hover or on an arrow click. Leaving
+        /// either element arms a short grace so the pointer can cross the gap into the menu.</summary>
+        void ShowJoinOptions()
+        {
+            _joinCloseTimer.Stop();
+            if (_joinOptions.IsOpen) return;
+            CloseFloats();
+            _openPopup = _joinOptions;
+            _joinOptions.IsOpen = true;
+        }
+
+        void ArmJoinOptionsClose()
+        {
+            if (!_joinOptions.IsOpen) return;
+            _joinCloseTimer.Stop();
+            _joinCloseTimer.Start();
         }
 
         void WatchMenu(ContextMenu menu)
