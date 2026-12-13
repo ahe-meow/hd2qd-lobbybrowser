@@ -1701,13 +1701,17 @@ namespace Hd2Qd.Verify
                     pageText.Contains("readonly Button _aboutButton") && pageText.Contains("void PickAbout()") &&
                     pageText.Contains("Placement = PlacementMode.Top") &&
                     pageText.Contains("const string Upstream = \"https://github.com/QLongYan/HD2LobbyBrowser\";") &&
+                    pageText.Contains("const string Hd2Runtime = \"https://github.com/SkyeShade/HD2Runtime\";") &&
+                    pageText.Contains("const string Filediver = \"https://github.com/xypwn/filediver\";") &&
                     pageText.Contains("https://space.bilibili.com/38739761") &&
                     pageText.Contains("FileName = url, UseShellExecute = true") &&
                     pageText.Contains("_aboutShown") && pageText.Contains("Root.Loaded") &&
                     pageText.Contains("DockPanel.SetDock(_joinSplit, Dock.Right)") &&
                     aboutDock > 0 && infoLine > aboutDock &&
                     new[] { "about_title", "about_credit", "about_bili_label", "about_bili_open",
-                            "about_upstream_title", "about_upstream_detail", "about_repo_label", "about_repo_open" }
+                            "about_upstream_title", "about_upstream_detail", "about_repo_label", "about_repo_open",
+                            "about_data_title", "about_data_detail", "about_runtime_label", "about_runtime_open",
+                            "about_filediver_label", "about_filediver_open" }
                         .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")),
                     "dock=" + aboutDock + " info=" + infoLine);
                 Check("join split opens random join below",

@@ -101,6 +101,8 @@ namespace Hd2Qd.LobbyBrowser
     {
         const string Upstream = "https://github.com/QLongYan/HD2LobbyBrowser";
         const string Bilibili = "https://space.bilibili.com/38739761";
+        const string Hd2Runtime = "https://github.com/SkyeShade/HD2Runtime";
+        const string Filediver = "https://github.com/xypwn/filediver";
         static bool _aboutShown;                 // one auto-open per process, the first open
 
         enum Sort { Planet, Front, Diff, Members, Mission, Privacy, Platform, Region, Ping, Host, Age }
@@ -741,6 +743,16 @@ namespace Hd2Qd.LobbyBrowser
                         Margin = new Thickness(0, 6, 0, 0),
                     },
                     Lead("about_repo_label", Upstream, "about_repo_open"),
+                    new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
+                    Theme.Words(Words.Get(_lang, "about_data_title"), 13, Theme.B("Ink"), true),
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "about_data_detail"), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 0),
+                    },
+                    Lead("about_runtime_label", Hd2Runtime, "about_runtime_open"),
+                    Lead("about_filediver_label", Filediver, "about_filediver_open"),
                 },
             };
             var card = Theme.SolidCard(body, 14);

@@ -10,6 +10,11 @@ Adapted from [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) by Q
 the lobby scan, the lobby keys and the name tables are that program's, ported to a manager plugin.
 Features are kept in step with upstream; this build carries V26–V32.
 
+Mission names are refreshed from the game's own localized strings: the mission-hash → text-ID
+mapping is research from [HD2Runtime](https://github.com/SkyeShade/HD2Runtime) by SkyeShade, and
+[xypwn/filediver](https://github.com/xypwn/filediver) (BSD-3-Clause) extracts the localized text.
+Uses research from HD2Runtime by SkyeShade. Per-entry provenance: `docs/research/mission-name-filediver-diff.md`.
+
 ## What it shows
 
 ![The lobby list, in the manager's own theme](docs/window.png)
@@ -280,6 +285,11 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 
 改编自 QLongYan 的 [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser)（MIT）——大厅扫描、大厅键位
 和名称表都来自该项目，移植为管理器插件。
+
+本版本任务名取自游戏本体本地化文本：任务 hash → 文本 ID 映射是 SkyeShade 的
+[HD2Runtime](https://github.com/SkyeShade/HD2Runtime) 研究成果，文本由
+[xypwn/filediver](https://github.com/xypwn/filediver)（BSD-3-Clause）从游戏文件提取。
+使用 SkyeShade 的 HD2Runtime 研究成果；逐条来源见 `docs/research/mission-name-filediver-diff.md`。
 
 ## 能做什么
 
