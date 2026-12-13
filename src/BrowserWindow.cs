@@ -1202,33 +1202,83 @@ namespace Hd2Qd.LobbyBrowser
         /// carries the hash — the filter menu included.</summary>
         void NameMission(string hash)
         {
-            if (_askText == null)
+            CloseFloats();
+            var popup = new Popup
             {
-                SetStatus(Words.Get(_lang, "mission_name_no_dialog"));
-                return;
-            }
-            string typed;
-            try
+                PlacementTarget = _missionButton, Placement = PlacementMode.Bottom, VerticalOffset = 6,
+                StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+            };
+            var input = new TextBox
             {
-                typed = _askText(Words.Get(_lang, "mission_name_title"), Words.F(_lang, "mission_name_prompt", hash), "");
-            }
-            catch
+                Style = Theme.S("Input"), MaxLength = 60, Margin = new Thickness(0, 8, 0, 0),
+            };
+            Chrome.Name(input, Words.Get(_lang, "mission_name_title"), "mission_name_input");
+            var save = new Button
             {
-                SetStatus(Words.Get(_lang, "mission_name_no_dialog"));
-                return;
-            }
-            typed = typed != null ? typed.Trim() : "";
-            if (typed == "") return;
-            var error = MissionNames.Save(_home, hash, _lang, typed);
-            if (error != null)
+                Content = Words.Get(_lang, "mission_name_save"), Style = Theme.S("Primary"),
+                MinHeight = 34, Padding = new Thickness(18, 0, 18, 0), Margin = new Thickness(8, 0, 0, 0),
+            };
+            Chrome.Name(save, Words.Get(_lang, "mission_name_save"), "mission_name_save");
+            var cancel = new Button
             {
-                SetStatus(Words.F(_lang, "mission_save_failed", error));
-                return;
+                Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
+                MinHeight = 34, Padding = new Thickness(14, 0, 14, 0),
+            };
+            Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "mission_name_cancel");
+            var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+            DockPanel.SetDock(save, Dock.Right);
+            footer.Children.Add(save);
+            footer.Children.Add(cancel);
+            var body = new StackPanel
+            {
+                Children =
+                {
+                    Chrome.Title(Words.Get(_lang, "mission_name_title")),
+                    new TextBlock
+                    {
+                        Text = Words.F(_lang, "mission_name_prompt", hash), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 0),
+                    },
+                    input,
+                    footer,
+                },
+            };
+            var card = Theme.SolidCard(body, 14);
+            card.Width = 360;
+            popup.Child = card;
+
+            void Done()
+            {
+                popup.IsOpen = false;
+                var typed = input.Text != null ? input.Text.Trim() : "";
+                if (typed == "")
+                {
+                    SetStatus(Words.Get(_lang, "mission_name_empty"));
+                    return;
+                }
+                var error = MissionNames.Save(_home, hash, _lang, typed);
+                if (error != null)
+                {
+                    SetStatus(Words.F(_lang, "mission_save_failed", error));
+                    return;
+                }
+                foreach (var room in _rooms.Where(r => r.MissionHash == hash)) room.Dress(_lang);
+                UpdateFilterLabels();
+                ShowRows();
+                SetStatus(Words.F(_lang, "mission_named", typed));
             }
-            foreach (var room in _rooms.Where(r => r.MissionHash == hash)) room.Dress(_lang);
-            UpdateFilterLabels();
-            ShowRows();
-            SetStatus(Words.F(_lang, "mission_named", typed));
+            save.Click += (s, e) => Done();
+            cancel.Click += (s, e) => popup.IsOpen = false;
+            input.KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter) { Done(); e.Handled = true; }
+                else if (e.Key == Key.Escape) { popup.IsOpen = false; e.Handled = true; }
+            };
+            popup.Opened += (s, e) => input.Focus();
+            popup.IsOpen = true;
+            _openPopup = popup;
+            WatchPopup(popup);
         }
 
         /// <summary>The missions in hand that neither a table nor an objective named, by hash.</summary>

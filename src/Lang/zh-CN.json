@@ -123,6 +123,8 @@
   "mission_name_btn": "命名未识别任务（{0}）",
   "mission_name_title": "给这个任务命名",
   "mission_name_prompt": "任务 {0}：输入名称（保存在本地，升级不丢）",
+  "mission_name_save": "保存",
+  "mission_name_empty": "请输入名称后再保存",
   "mission_named": "已保存：{0}",
   "mission_derived": "按主目标推断",
   "mission_save_failed": "保存失败：{0}",

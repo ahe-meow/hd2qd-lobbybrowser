@@ -1785,6 +1785,20 @@ namespace Hd2Qd.Verify
                     !pageText.Contains("void UpdateNameButton()") &&
                     pageText.Contains("void NameMissions(FrameworkElement anchor)"),
                     "naming must be a footer action of the Mission picker, not a filter-bar button");
+                var nameBody = MethodBody("NameMission");
+                Check("mission naming has its own text input",
+                    nameBody.Contains("Theme.S(\"Input\")") &&
+                    nameBody.Contains("new TextBox") &&
+                    nameBody.Contains("mission_name_save") &&
+                    nameBody.Contains("mission_name_empty") &&
+                    !nameBody.Contains("_askText") &&
+                    !nameBody.Contains("mission_name_no_dialog"),
+                    "naming must not depend on a non-contract host callback");
+                Check("mission naming strings are translated",
+                    new[] { "mission_name_title", "mission_name_prompt", "mission_name_save",
+                            "mission_name_empty", "mission_named", "mission_save_failed" }
+                        .All(k => Label("zh-CN", k) != k && Label("en", k) != k &&
+                            !string.IsNullOrEmpty(Label("zh-CN", k)) && !string.IsNullOrEmpty(Label("en", k))));
                 var syncJoin = pageText.IndexOf("void SyncJoin(Room room)", StringComparison.Ordinal);
                 var syncEnd = syncJoin < 0 ? -1 : pageText.IndexOf("\n        void ", syncJoin + 10, StringComparison.Ordinal);
                 var syncBody = syncJoin < 0 || syncEnd < 0 ? "" : pageText.Substring(syncJoin, syncEnd - syncJoin);

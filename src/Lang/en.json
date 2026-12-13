@@ -124,6 +124,8 @@
   "mission_name_btn": "Name unknown missions ({0})",
   "mission_name_title": "Name this mission",
   "mission_name_prompt": "Mission {0}: enter a name (saved locally, kept across updates)",
+  "mission_name_save": "Save",
+  "mission_name_empty": "Enter a name before saving",
   "mission_named": "Saved: {0}",
   "mission_derived": "inferred from primary objective",
   "mission_save_failed": "Could not save: {0}",
