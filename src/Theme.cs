@@ -88,6 +88,25 @@ namespace Hd2Qd.LobbyBrowser
             Child = child,
         };
 
+        /// <summary>The theme's colour with its alpha forced to 255. Ground700 can be an acrylic
+        /// brush in the manager; a popup over the lobby must not paint that translucency, or its
+        /// words sit on top of the rows behind it.</summary>
+        internal static Brush Opaque(string key)
+        {
+            var colour = (Color)ColorConverter.ConvertFromString(Hex(key));
+            return new SolidColorBrush(Color.FromArgb(255, colour.R, colour.G, colour.B));
+        }
+
+        /// <summary>A Card whose ground and grid line are opaque copies of the theme's colours.</summary>
+        internal static Border SolidCard(UIElement child, double padding) => new Border
+        {
+            Background = Opaque("Ground700"),
+            BorderBrush = Opaque("Grid"),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(padding),
+            Child = child,
+        };
+
         internal static TextBlock Words(string text, double size, Brush colour, bool bold = false) => new TextBlock
         {
             Text = text,

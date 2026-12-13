@@ -314,10 +314,15 @@ namespace Hd2Qd.LobbyBrowser
             };
             WatchPopup(_joinOptions);
             var rand = Farm(Words.Get(_lang, "rand_btn"), "Ghost");
+            // The split is 116 + 1 + 32 = 149 wide and 40 high. The card supplies the last
+            // pixel on each side, so the Ghost item inside is exactly the size of Join.
+            rand.Width = 147;
+            rand.Height = 38;
+            rand.Margin = new Thickness(0);
             Chrome.Name(rand, Words.Get(_lang, "rand_btn"), "rand_join");
             rand.ToolTip = Words.Get(_lang, "rand_tip");
             rand.Click += (s, e) => { _joinOptions.IsOpen = false; PickRandom(); };
-            _joinOptions.Child = Theme.Card(rand, 6);
+            _joinOptions.Child = Theme.SolidCard(rand, 0);
             _joinOptions.Child.MouseEnter += (s, e) => _joinCloseTimer.Stop();
             _joinOptions.Child.MouseLeave += (s, e) => ArmJoinOptionsClose();
             _joinSplit.MouseEnter += (s, e) => ShowJoinOptions();
@@ -744,7 +749,7 @@ namespace Hd2Qd.LobbyBrowser
                     Lead("about_repo_label", Upstream, "about_repo_open"),
                 },
             };
-            var card = Theme.Card(body, 14);
+            var card = Theme.SolidCard(body, 14);
             card.Width = 360;
             popup.Child = card;
             popup.IsOpen = true;
@@ -867,7 +872,7 @@ namespace Hd2Qd.LobbyBrowser
                     footer,
                 },
             };
-            var card = Theme.Card(body, 14);
+            var card = Theme.SolidCard(body, 14);
             card.Width = 360;
             popup.Child = card;
             Sync();

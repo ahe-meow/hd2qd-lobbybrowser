@@ -1731,6 +1731,44 @@ namespace Hd2Qd.Verify
                     pageText.Contains("RandomJoin.Pick(") && pageText.Contains("RandomJoin.Pool(") &&
                     pageText.Contains("PlacementTarget = _joinSplit, Placement = PlacementMode.Top"),
                     "Join must be a split with a bottom dropdown, not a second bottom-row button");
+                string MethodBody(string name)
+                {
+                    var at = pageText.IndexOf("void " + name + "(", StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var end = pageText.IndexOf("\n        void ", at + 10, StringComparison.Ordinal);
+                    return end < 0 ? pageText.Substring(at) : pageText.Substring(at, end - at);
+                }
+                var aboutBody = MethodBody("PickAbout");
+                var randomBody = MethodBody("PickRandom");
+                Check("about and random settings cards are opaque",
+                    aboutBody.Contains("Theme.SolidCard(") && !aboutBody.Contains("Theme.Card(") &&
+                    randomBody.Contains("Theme.SolidCard(") && !randomBody.Contains("Theme.Card("),
+                    "about=" + aboutBody.Contains("Theme.SolidCard(") +
+                    " random=" + randomBody.Contains("Theme.SolidCard("));
+                // Join is 116 + 1 + 32 = 149 wide and 40 high; the dropdown card's 1px
+                // border leaves a 147 x 38 Ghost item, so it reads as the same control.
+                var dropAt = pageText.IndexOf("var rand = Farm(", StringComparison.Ordinal);
+                var dropEnd = dropAt < 0 ? -1 : pageText.IndexOf("_joinSplit.MouseEnter +=", dropAt, StringComparison.Ordinal);
+                var dropBody = dropAt < 0 || dropEnd < 0 ? "" : pageText.Substring(dropAt, dropEnd - dropAt);
+                bool Dim(string prop, int value)
+                {
+                    if (dropBody.Contains(prop + " = " + value)) return true;
+                    var decl = System.Text.RegularExpressions.Regex.Match(dropBody,
+                        @"\b(?:const|static\s+readonly)\s+(?:int|double)\s+(\w+)\s*=\s*" + value + @"\s*;");
+                    return decl.Success && System.Text.RegularExpressions.Regex.IsMatch(dropBody,
+                        prop + @"\s*=\s*" + System.Text.RegularExpressions.Regex.Escape(decl.Groups[1].Value) + @"\b");
+                }
+                Check("random-join item is sized like the Join split",
+                    dropBody.Contains("_joinOptions.Child = Theme.SolidCard(rand, 0)") &&
+                    dropBody.Contains("var rand = Farm(Words.Get(_lang, \"rand_btn\"), \"Ghost\")") &&
+                    dropBody.Contains("rand.ToolTip = Words.Get(_lang, \"rand_tip\")") &&
+                    dropBody.Contains("Chrome.Name(rand, Words.Get(_lang, \"rand_btn\"), \"rand_join\")") &&
+                    dropBody.Contains("rand.Click += (s, e) => { _joinOptions.IsOpen = false; PickRandom(); }") &&
+                    // Farm's 6px right margin would widen the card past the split
+                    dropBody.Contains("rand.Margin = new Thickness(0)") &&
+                    Dim("Width", 147) && Dim("Height", 38),
+                    "item=" + (dropBody.Length == 0 ? "not found" :
+                        dropBody.Replace("\n", " ").Substring(0, Math.Min(300, dropBody.Length))));
                 var syncJoin = pageText.IndexOf("void SyncJoin(Room room)", StringComparison.Ordinal);
                 var syncEnd = syncJoin < 0 ? -1 : pageText.IndexOf("\n        void ", syncJoin + 10, StringComparison.Ordinal);
                 var syncBody = syncJoin < 0 || syncEnd < 0 ? "" : pageText.Substring(syncJoin, syncEnd - syncJoin);
@@ -1806,6 +1844,58 @@ namespace Hd2Qd.Verify
                     counts.SetValue(null, savedCounts);
                     fronts.SetValue(null, savedFronts);
                 }
+            }
+        }
+
+        /// <summary>Popup panels must be opaque: the manager's Ground700 can be an acrylic
+        /// brush, so a Card used inside a Popup lets the lobby rows bleed through its text.
+        /// Ask the real Theme for a brush and a card and measure the colours it returns.</summary>
+        static void CheckOpaquePopups(Assembly asm)
+        {
+            var theme = asm.GetType("Hd2Qd.LobbyBrowser.Theme", false);
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            var opaque = theme?.GetMethod("Opaque", flags);
+            var solidCard = theme?.GetMethod("SolidCard", flags);
+            var hex = theme?.GetMethod("Hex", flags);
+            var shape = opaque != null && opaque.ReturnType != typeof(void) &&
+                typeof(Brush).IsAssignableFrom(opaque.ReturnType) &&
+                opaque.GetParameters().Length == 1 && opaque.GetParameters()[0].ParameterType == typeof(string) &&
+                solidCard != null && solidCard.ReturnType == typeof(System.Windows.Controls.Border) &&
+                solidCard.GetParameters().Length == 2 &&
+                solidCard.GetParameters()[0].ParameterType == typeof(UIElement) &&
+                solidCard.GetParameters()[1].ParameterType == typeof(double) && hex != null;
+            Check("Theme.Opaque and Theme.SolidCard have the card shape", shape,
+                "opaque=" + (opaque != null) + " solidCard=" + (solidCard != null) + " hex=" + (hex != null));
+            if (!shape)
+            {
+                Check("opaque popup brush keeps the theme colour", false, "Theme.Opaque missing");
+                Check("solid card paints an opaque panel", false, "Theme.SolidCard missing");
+                return;
+            }
+            try
+            {
+                var brush = (SolidColorBrush)opaque.Invoke(null, new object[] { "Ground700" });
+                var themed = (Color)ColorConverter.ConvertFromString((string)hex.Invoke(null, new object[] { "Ground700" }));
+                Check("opaque popup brush keeps the theme colour",
+                    brush != null && brush.Color.A == 255 && brush.Color.R == themed.R &&
+                    brush.Color.G == themed.G && brush.Color.B == themed.B,
+                    (brush == null ? "null" : brush.Color.ToString()) + " vs themed " + themed.ToString());
+                var card = (System.Windows.Controls.Border)solidCard.Invoke(null, new object[] { new System.Windows.Controls.TextBlock(), 0.0 });
+                var background = card?.Background as SolidColorBrush;
+                var edge = card?.BorderBrush as SolidColorBrush;
+                Check("solid card paints an opaque panel",
+                    card != null && background != null && background.Color.A == 255 &&
+                    edge != null && edge.Color.A == 255 &&
+                    card.BorderThickness.Equals(new Thickness(1)) && card.Padding.Equals(new Thickness(0)) &&
+                    card.Child is System.Windows.Controls.TextBlock,
+                    card == null ? "null" : "bg=" + (background == null ? "none" : background.Color.ToString()) +
+                        " edge=" + (edge == null ? "none" : edge.Color.ToString()) +
+                        " border=" + card.BorderThickness + " padding=" + card.Padding);
+            }
+            catch (Exception e)
+            {
+                Check("opaque popup brush keeps the theme colour", false, (e.InnerException ?? e).Message);
+                Check("solid card paints an opaque panel", false, (e.InnerException ?? e).Message);
             }
         }
 
@@ -1969,6 +2059,7 @@ namespace Hd2Qd.Verify
             CheckToggleRefilter(asm);
             CheckFrontFilterBehavior(asm);
             CheckTabAndUpstream(asm, path);
+            CheckOpaquePopups(asm);
 
             // ---- a live scan through the plugin's own command ----
             if (!offline)
