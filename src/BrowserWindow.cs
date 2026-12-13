@@ -712,14 +712,13 @@ namespace Hd2Qd.LobbyBrowser
             };
             TextBlock Lead(string label, string url, string tip)
             {
-                var link = new Hyperlink(new Run(Words.Get(_lang, "about_link"))) { NavigateUri = new Uri(url), ToolTip = Words.Get(_lang, tip) };
+                var link = new Hyperlink(new Run(Words.Get(_lang, label))) { NavigateUri = new Uri(url), ToolTip = Words.Get(_lang, tip) };
                 link.Click += (s, e) =>
                 {
                     try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
                     catch { }
                 };
                 var line = new TextBlock { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
-                line.Inlines.Add(new Run(Words.Get(_lang, label)) { Foreground = Theme.B("Muted") });
                 line.Inlines.Add(link);
                 return line;
             }
