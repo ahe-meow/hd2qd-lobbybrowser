@@ -103,6 +103,7 @@ namespace Hd2Qd.LobbyBrowser
         const string Bilibili = "https://space.bilibili.com/38739761";
         const string Hd2Runtime = "https://github.com/SkyeShade/HD2Runtime";
         const string Filediver = "https://github.com/xypwn/filediver";
+        const string PluginRepo = "https://github.com/ahe-meow/hd2qd-lobbybrowser";
         static bool _aboutShown;                 // one auto-open per process, the first open
 
         enum Sort { Planet, Front, Diff, Members, Mission, Privacy, Platform, Region, Ping, Host, Age }
@@ -699,8 +700,8 @@ namespace Hd2Qd.LobbyBrowser
             WatchPopup(popup);
         }
 
-        /// <summary>Who ported this, the author's Bilibili page, and the upstream repository —
-        /// one click away without taking room from the filter row.</summary>
+        /// <summary>The plugin author's repo, the original author's Bilibili page, and the upstream
+        /// repository — one click away without taking room from the filter row.</summary>
         void PickAbout()
         {
             CloseFloats();
@@ -733,6 +734,7 @@ namespace Hd2Qd.LobbyBrowser
                         Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 8, 0, 0),
                     },
+                    Lead("about_author_label", PluginRepo, "about_author_open"),
                     Lead("about_bili_label", Bilibili, "about_bili_open"),
                     new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
                     Theme.Words(Words.Get(_lang, "about_upstream_title"), 13, Theme.B("Ink"), true),
