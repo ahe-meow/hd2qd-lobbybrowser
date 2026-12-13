@@ -1704,6 +1704,7 @@ namespace Hd2Qd.Verify
                     pageText.Contains("const string Hd2Runtime = \"https://github.com/SkyeShade/HD2Runtime\";") &&
                     pageText.Contains("const string Filediver = \"https://github.com/xypwn/filediver\";") &&
                     pageText.Contains("const string PluginRepo = \"https://github.com/ahe-meow/hd2qd-lobbybrowser\";") &&
+                    pageText.Contains("const string AuthorQq = \"https://qm.qq.com/q/n3kmlnv2so\";") &&
                     pageText.Contains("https://space.bilibili.com/38739761") &&
                     pageText.Contains("FileName = url, UseShellExecute = true") &&
                     pageText.Contains("new Hyperlink(new Run(Words.Get(_lang, label)))") &&
@@ -1711,11 +1712,12 @@ namespace Hd2Qd.Verify
                     pageText.Contains("_aboutShown") && pageText.Contains("Root.Loaded") &&
                     pageText.Contains("DockPanel.SetDock(_joinSplit, Dock.Right)") &&
                     aboutDock > 0 && infoLine > aboutDock &&
-                    new[] { "about_title", "about_credit", "about_author_label", "about_author_open",
-                            "about_bili_label", "about_bili_open",
-                            "about_upstream_title", "about_upstream_detail", "about_repo_label", "about_repo_open",
-                            "about_data_title", "about_data_detail", "about_runtime_label", "about_runtime_open",
-                            "about_filediver_label", "about_filediver_open" }
+                    new[] { "about_title", "about_credits_title", "about_credit", "about_bili_label", "about_bili_open",
+                            "about_upstream_detail", "about_repo_label", "about_repo_open",
+                            "about_data_before", "about_data_mid", "about_data_after",
+                            "about_runtime_label", "about_runtime_open", "about_filediver_label", "about_filediver_open",
+                            "about_author_title", "about_author_label", "about_author_open", "about_author_note",
+                            "about_author_repo_label", "about_author_repo_open" }
                         .All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\"")),
                     "dock=" + aboutDock + " info=" + infoLine);
                 Check("join split opens random join below",
@@ -1938,23 +1940,21 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>The card in the manager's plugin list must name the upstream project and
-        /// its author, in both languages, and stay inside the community list's 400 characters.</summary>
+        /// <summary>The card in the manager's plugin list must name the upstream project and both
+        /// authors, in both languages, keep links in the About card, and stay under 400 characters.</summary>
         static void CheckSummary(Assembly asm)
         {
             var words = asm.GetType("Hd2Qd.LobbyBrowser.Words");
             var get = words != null ? words.GetMethod("Get", BindingFlags.Public | BindingFlags.Static) : null;
-            if (get == null) { Check("summary names both authors and the plugin repo", false, "Words.Get missing"); return; }
+            if (get == null) { Check("summary names both authors without links", false, "Words.Get missing"); return; }
             var en = (string)get.Invoke(null, new object[] { "en", "summary" });
             var zh = (string)get.Invoke(null, new object[] { "zh-CN", "summary" });
             var ok = en != null && zh != null
                 && en.Contains("QLongYan") && en.Contains("HD2LobbyBrowser")
-                && en.Contains("ahe-meow") && en.Contains("https://github.com/ahe-meow/hd2qd-lobbybrowser")
-                && !en.Contains("space.bilibili.com") && en.Length <= 400
+                && en.Contains("mmmzq") && !en.Contains("https://") && en.Length <= 400
                 && zh.Contains("QLongYan") && zh.Contains("HD2LobbyBrowser")
-                && zh.Contains("ahe-meow") && zh.Contains("https://github.com/ahe-meow/hd2qd-lobbybrowser")
-                && !zh.Contains("space.bilibili.com") && zh.Length <= 400;
-            Check("summary names both authors and the plugin repo", ok,
+                && zh.Contains("mmmzq") && !zh.Contains("https://") && zh.Length <= 400;
+            Check("summary names both authors without links", ok,
                 "en=" + (en == null ? -1 : en.Length) + " zh=" + (zh == null ? -1 : zh.Length));
         }
 

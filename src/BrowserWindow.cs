@@ -104,6 +104,7 @@ namespace Hd2Qd.LobbyBrowser
         const string Hd2Runtime = "https://github.com/SkyeShade/HD2Runtime";
         const string Filediver = "https://github.com/xypwn/filediver";
         const string PluginRepo = "https://github.com/ahe-meow/hd2qd-lobbybrowser";
+        const string AuthorQq = "https://qm.qq.com/q/n3kmlnv2so";
         static bool _aboutShown;                 // one auto-open per process, the first open
 
         enum Sort { Planet, Front, Diff, Members, Mission, Privacy, Platform, Region, Ping, Host, Age }
@@ -700,8 +701,8 @@ namespace Hd2Qd.LobbyBrowser
             WatchPopup(popup);
         }
 
-        /// <summary>The plugin author's repo, the original author's Bilibili page, and the upstream
-        /// repository — one click away without taking room from the filter row.</summary>
+        /// <summary>Credits first, then the plugin author. Both sets of links stay one click away
+        /// without taking room from the filter row.</summary>
         void PickAbout()
         {
             CloseFloats();
@@ -710,7 +711,7 @@ namespace Hd2Qd.LobbyBrowser
                 PlacementTarget = _aboutButton, Placement = PlacementMode.Top, VerticalOffset = 6,
                 StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
             };
-            TextBlock Lead(string label, string url, string tip)
+            Hyperlink Link(string label, string url, string tip)
             {
                 var link = new Hyperlink(new Run(Words.Get(_lang, label))) { NavigateUri = new Uri(url), ToolTip = Words.Get(_lang, tip) };
                 link.Click += (s, e) =>
@@ -718,8 +719,12 @@ namespace Hd2Qd.LobbyBrowser
                     try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
                     catch { }
                 };
+                return link;
+            }
+            TextBlock Lead(string label, string url, string tip)
+            {
                 var line = new TextBlock { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
-                line.Inlines.Add(link);
+                line.Inlines.Add(Link(label, url, tip));
                 return line;
             }
             var body = new StackPanel
@@ -727,33 +732,47 @@ namespace Hd2Qd.LobbyBrowser
                 Children =
                 {
                     Theme.Words(Words.Get(_lang, "about_title"), 14, Theme.B("Ink"), true),
+                    Theme.Words(Words.Get(_lang, "about_credits_title"), 13, Theme.B("Ink"), true),
                     new TextBlock
                     {
                         Text = Words.Get(_lang, "about_credit"), FontSize = 12,
-                        Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(0, 8, 0, 0),
+                        Foreground = Theme.B("Ink"), FontWeight = FontWeights.SemiBold,
+                        TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
                     },
-                    Lead("about_author_label", PluginRepo, "about_author_open"),
-                    new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
-                    Theme.Words(Words.Get(_lang, "about_upstream_title"), 13, Theme.B("Ink"), true),
                     new TextBlock
                     {
                         Text = Words.Get(_lang, "about_upstream_detail"), FontSize = 12,
                         Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 6, 0, 0),
                     },
-                    Lead("about_repo_label", Upstream, "about_repo_open"),
                     Lead("about_bili_label", Bilibili, "about_bili_open"),
-                    new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
-                    Theme.Words(Words.Get(_lang, "about_data_title"), 13, Theme.B("Ink"), true),
+                    Lead("about_repo_label", Upstream, "about_repo_open"),
                     new TextBlock
                     {
-                        Text = Words.Get(_lang, "about_data_detail"), FontSize = 12,
-                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(0, 6, 0, 0),
+                        FontSize = 12, Foreground = Theme.B("Muted"),
+                        TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                        Inlines =
+                        {
+                            new Run(Words.Get(_lang, "about_data_before")),
+                            Link("about_runtime_label", Hd2Runtime, "about_runtime_open"),
+                            new Run(Words.Get(_lang, "about_data_mid")),
+                            Link("about_filediver_label", Filediver, "about_filediver_open"),
+                            new Run(Words.Get(_lang, "about_data_after")),
+                        },
                     },
-                    Lead("about_runtime_label", Hd2Runtime, "about_runtime_open"),
-                    Lead("about_filediver_label", Filediver, "about_filediver_open"),
+                    new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
+                    Theme.Words(Words.Get(_lang, "about_author_title"), 13, Theme.B("Ink"), true),
+                    new TextBlock
+                    {
+                        FontSize = 12, Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 0),
+                        Inlines =
+                        {
+                            Link("about_author_label", AuthorQq, "about_author_open"),
+                            new Run(Words.Get(_lang, "about_author_note")),
+                        },
+                    },
+                    Lead("about_author_repo_label", PluginRepo, "about_author_repo_open"),
                 },
             };
             var card = Theme.SolidCard(body, 14);
