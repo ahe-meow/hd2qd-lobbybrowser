@@ -732,7 +732,12 @@ namespace Hd2Qd.LobbyBrowser
                 Children =
                 {
                     Theme.Words(Words.Get(_lang, "about_title"), 14, Theme.B("Ink"), true),
-                    Theme.Words(Words.Get(_lang, "about_credits_title"), 13, Theme.B("Ink"), true),
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "about_credits_title"), FontSize = 13,
+                        FontWeight = FontWeights.SemiBold, Foreground = Theme.B("Ink"),
+                        Margin = new Thickness(0, 10, 0, 0),
+                    },
                     new TextBlock
                     {
                         Text = Words.Get(_lang, "about_credit"), FontSize = 12,
