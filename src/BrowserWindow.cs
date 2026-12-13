@@ -1206,7 +1206,7 @@ namespace Hd2Qd.LobbyBrowser
             var popup = new Popup
             {
                 PlacementTarget = _missionButton, Placement = PlacementMode.Bottom, VerticalOffset = 6,
-                StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+                StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
             };
             var input = new TextBox
             {

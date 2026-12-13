@@ -1792,8 +1792,9 @@ namespace Hd2Qd.Verify
                     nameBody.Contains("mission_name_save") &&
                     nameBody.Contains("mission_name_empty") &&
                     !nameBody.Contains("_askText") &&
-                    !nameBody.Contains("mission_name_no_dialog"),
-                    "naming must not depend on a non-contract host callback");
+                    !nameBody.Contains("mission_name_no_dialog") &&
+                    nameBody.Contains("StaysOpen = false"),
+                    "naming must not depend on a non-contract host callback, and must close on focus loss");
                 Check("mission naming strings are translated",
                     new[] { "mission_name_title", "mission_name_prompt", "mission_name_save",
                             "mission_name_empty", "mission_named", "mission_save_failed" }
