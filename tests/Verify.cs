@@ -1706,10 +1706,12 @@ namespace Hd2Qd.Verify
                     pageText.Contains("const string PluginRepo = \"https://github.com/ahe-meow/hd2qd-lobbybrowser\";") &&
                     pageText.Contains("https://space.bilibili.com/38739761") &&
                     pageText.Contains("FileName = url, UseShellExecute = true") &&
+                    pageText.Contains("new Run(Words.Get(_lang, \"about_link\"))") &&
+                    !pageText.Contains("new Run(url)") &&
                     pageText.Contains("_aboutShown") && pageText.Contains("Root.Loaded") &&
                     pageText.Contains("DockPanel.SetDock(_joinSplit, Dock.Right)") &&
                     aboutDock > 0 && infoLine > aboutDock &&
-                    new[] { "about_title", "about_credit", "about_author_label", "about_author_open",
+                    new[] { "about_title", "about_link", "about_credit", "about_author_label", "about_author_open",
                             "about_bili_label", "about_bili_open",
                             "about_upstream_title", "about_upstream_detail", "about_repo_label", "about_repo_open",
                             "about_data_title", "about_data_detail", "about_runtime_label", "about_runtime_open",

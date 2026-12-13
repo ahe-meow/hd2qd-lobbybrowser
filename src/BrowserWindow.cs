@@ -712,7 +712,7 @@ namespace Hd2Qd.LobbyBrowser
             };
             TextBlock Lead(string label, string url, string tip)
             {
-                var link = new Hyperlink(new Run(url)) { NavigateUri = new Uri(url), ToolTip = Words.Get(_lang, tip) };
+                var link = new Hyperlink(new Run(Words.Get(_lang, "about_link"))) { NavigateUri = new Uri(url), ToolTip = Words.Get(_lang, tip) };
                 link.Click += (s, e) =>
                 {
                     try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }

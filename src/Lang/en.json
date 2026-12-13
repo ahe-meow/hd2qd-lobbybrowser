@@ -3,6 +3,7 @@
   "summary": "Lists Helldivers 2's public lobbies in a tab or window — planet, front, difficulty, players, mission, region, SOS, ping, host, age; filter, sort, save presets, join in one click. Port of HD2 Lobby Browser (HD2LobbyBrowser) by original author QLongYan: public Steam lobbies outside the game, no injection, memory reads or EAC. Plugin author: ahe-meow (https://github.com/ahe-meow/hd2qd-lobbybrowser)",
   "about": "About",
   "about_title": "About this plugin",
+  "about_link": "Open",
   "about_credit": "This plugin is a port of HD2 Lobby Browser (HD2LobbyBrowser) by its original author, QLongYan.",
   "about_author_label": "This plugin's author, ahe-meow: ",
   "about_author_open": "Open this plugin's GitHub repository",

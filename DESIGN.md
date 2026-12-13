@@ -157,6 +157,8 @@ The filter line is one `WrapPanel` of short menus, a hairline, four switches, an
 
 Popups open 6px below their anchor (Above only for About), are anchored to the control that opened them, and only one float is open at a time. Their body is 330px for pickers, 336px for presets, and 360px for About. Long lists scroll in one axis; they never wrap the popup into a tall wall.
 
+About-card links show only the short `about_link` word (Open / 打开), never the raw URL. The URL lives in `NavigateUri` and the click handler; the tooltip names the destination. Keep this so the 360px card does not turn into a wall of wrapped addresses.
+
 ## Elevation & Depth
 
 The system is flat and tonal. Cards sit one ground above the host and are separated by a 1px Grid line. There are no card shadows and no layered surfaces beyond Ground 900 and Ground 700.
