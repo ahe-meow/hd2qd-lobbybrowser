@@ -78,7 +78,8 @@ namespace Hd2Qd.LobbyBrowser
 
         internal static Popup Show(FrameworkElement anchor, string title, string hint,
             string clear, string all, string invert, string empty, List<Item> items, Action changed,
-            bool grouped = false, string exclusiveKey = null, bool triState = false, string filterExclude = null)
+            bool grouped = false, string exclusiveKey = null, bool triState = false, string filterExclude = null,
+            FrameworkElement footer = null)
         {
             var popup = Chrome.Below(anchor);
             var list = new StackPanel();
@@ -281,6 +282,14 @@ namespace Hd2Qd.LobbyBrowser
                 MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = list,
             });
+            if (footer != null)
+            {
+                body.Children.Add(new Border
+                {
+                    Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 0),
+                });
+                body.Children.Add(footer);
+            }
 
             popup.Child = new Border
             {

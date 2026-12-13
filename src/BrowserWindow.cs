@@ -158,7 +158,6 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _scanRangeButton;
         readonly Button _difficulty;
         readonly Button _missionButton;
-        readonly Button _nameUnknown;
         readonly Button _mapButton;
         readonly Button _variantButton;
         readonly Button _regionButton;
@@ -257,10 +256,6 @@ namespace Hd2Qd.LobbyBrowser
             _difficulty.Click += (s, e) => PickDifficulty();
             _missionButton = Farm(Words.Get(lang, "filter_mission_all"), "Ghost");
             _missionButton.Click += (s, e) => PickMissions();
-            // V32: only there while the results hold a mission no name table knows
-            _nameUnknown = Farm(Words.Get(lang, "name_action"), "Ghost");
-            _nameUnknown.Visibility = Visibility.Collapsed;
-            _nameUnknown.Click += (s, e) => NameMissions();
             _mapButton = Farm(Words.Get(lang, "filter_map_all"), "Ghost");
             _mapButton.ToolTip = Words.Get(lang, "map_tip");
             _mapButton.Click += (s, e) => PickMaps();
@@ -350,7 +345,6 @@ namespace Hd2Qd.LobbyBrowser
             bar.Children.Add(_scanRangeButton);
             bar.Children.Add(_difficulty);
             bar.Children.Add(_missionButton);
-            bar.Children.Add(_nameUnknown);
             bar.Children.Add(_mapButton);
             bar.Children.Add(_variantButton);
             bar.Children.Add(_regionButton);
@@ -787,6 +781,7 @@ namespace Hd2Qd.LobbyBrowser
                 MinHeight = 34, Padding = new Thickness(16, 0, 16, 0),
             };
             Chrome.Name(go, Words.Get(_lang, "rand_go"), "rand_go");
+            go.Margin = new Thickness(8, 0, 0, 0);
             var cancel = new Button
             {
                 Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
@@ -1135,6 +1130,18 @@ namespace Hd2Qd.LobbyBrowser
                 Note = Words.F(_lang, "mission_count", g.Count()),
                 On = _missions.Contains(g.Key),
             }).ToList();
+            FrameworkElement footer = null;
+            var unnamed = UnknownMissions().Count();
+            if (unnamed > 0)
+            {
+                var name = Farm(Words.F(_lang, "mission_name_btn", unnamed), "Ghost");
+                name.HorizontalAlignment = HorizontalAlignment.Stretch;
+                name.ToolTip = Words.Get(_lang, "mission_name_title");
+                Chrome.Name(name, Words.Get(_lang, "mission_name_btn"), "mission_name_unknown");
+                name.Margin = new Thickness(0);
+                name.Click += (s, e) => NameMissions(_missionButton);
+                footer = name;
+            }
             _openPopup = Picker.Show(_missionButton, Words.Get(_lang, "mission_pick"), Words.Get(_lang, "filter_search"),
                 Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
                 Words.Get(_lang, "filter_empty"), items, () =>
@@ -1143,27 +1150,23 @@ namespace Hd2Qd.LobbyBrowser
                     foreach (var item in items.Where(i => i.On)) _missions.Add(item.Key);
                     UpdateFilterLabels();
                     ShowRows();
-                });
+                }, footer: footer);
             WatchPopup(_openPopup);
         }
 
         /// <summary>V32: a mission the tables do not know gets its name from the player — asked
         /// for directly when there is one, picked from a card when there are several.</summary>
-        void NameMissions()
+        void NameMissions(FrameworkElement anchor)
         {
             CloseFloats();
             var unknown = UnknownMissions().ToList();
-            if (unknown.Count == 0)
-            {
-                UpdateNameButton();
-                return;
-            }
+            if (unknown.Count == 0) return;
             if (unknown.Count == 1)
             {
                 NameMission(unknown[0].Key);
                 return;
             }
-            var popup = Chrome.Below(_nameUnknown);
+            var popup = Chrome.Below(anchor);
             var rows = new StackPanel { Children = { Chrome.Title(Words.Get(_lang, "mission_name_title")) } };
             foreach (var group in unknown)
             {
@@ -1232,14 +1235,6 @@ namespace Hd2Qd.LobbyBrowser
         IEnumerable<IGrouping<string, Room>> UnknownMissions() => _rooms
             .Where(r => r.Session && string.IsNullOrEmpty(r.Mission) && !string.IsNullOrEmpty(r.MissionHash))
             .GroupBy(r => r.MissionHash).OrderByDescending(g => g.Count());
-
-        /// <summary>The naming button exists only while there is a mission to name.</summary>
-        void UpdateNameButton()
-        {
-            var count = UnknownMissions().Count();
-            _nameUnknown.Content = Words.F(_lang, "mission_name_btn", count);
-            _nameUnknown.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
 
         /// <summary>The presets: the filters in hand saved under a name, and put back with one
         /// click. Each name has its own line, with Load and Delete beside it — a list that grows
@@ -1516,7 +1511,6 @@ namespace Hd2Qd.LobbyBrowser
                 try { _foot?.Invoke(_status.Text, "Muted"); } catch { }
             }
             else SetFoundText(rooms.Count);
-            UpdateNameButton();
         }
 
         /// <summary>V28: the room you are already in has no Join button — it says so instead.</summary>

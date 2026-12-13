@@ -1769,6 +1769,22 @@ namespace Hd2Qd.Verify
                     Dim("Width", 147) && Dim("Height", 38),
                     "item=" + (dropBody.Length == 0 ? "not found" :
                         dropBody.Replace("\n", " ").Substring(0, Math.Min(300, dropBody.Length))));
+                Check("random join footer separates the two buttons",
+                    randomBody.Contains("DockPanel.SetDock(go, Dock.Right)") &&
+                    randomBody.Contains("DockPanel.SetDock(cancel, Dock.Right)") &&
+                    (randomBody.Contains("go.Margin = new Thickness(8, 0, 0, 0)") ||
+                     randomBody.Contains("cancel.Margin = new Thickness(0, 0, 8, 0)")),
+                    "Cancel and Random join must have one 8px gap");
+                var missionsBody = MethodBody("PickMissions");
+                Check("unknown mission naming lives in the Mission card",
+                    missionsBody.Contains("UnknownMissions()") &&
+                    missionsBody.Contains("Picker.Show(") &&
+                    missionsBody.Contains("mission_name_btn") &&
+                    !pageText.Contains("readonly Button _nameUnknown") &&
+                    !pageText.Contains("bar.Children.Add(_nameUnknown)") &&
+                    !pageText.Contains("void UpdateNameButton()") &&
+                    pageText.Contains("void NameMissions(FrameworkElement anchor)"),
+                    "naming must be a footer action of the Mission picker, not a filter-bar button");
                 var syncJoin = pageText.IndexOf("void SyncJoin(Room room)", StringComparison.Ordinal);
                 var syncEnd = syncJoin < 0 ? -1 : pageText.IndexOf("\n        void ", syncJoin + 10, StringComparison.Ordinal);
                 var syncBody = syncJoin < 0 || syncEnd < 0 ? "" : pageText.Substring(syncJoin, syncEnd - syncJoin);
