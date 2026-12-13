@@ -735,7 +735,6 @@ namespace Hd2Qd.LobbyBrowser
                         Margin = new Thickness(0, 8, 0, 0),
                     },
                     Lead("about_author_label", PluginRepo, "about_author_open"),
-                    Lead("about_bili_label", Bilibili, "about_bili_open"),
                     new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
                     Theme.Words(Words.Get(_lang, "about_upstream_title"), 13, Theme.B("Ink"), true),
                     new TextBlock
@@ -745,6 +744,7 @@ namespace Hd2Qd.LobbyBrowser
                         Margin = new Thickness(0, 6, 0, 0),
                     },
                     Lead("about_repo_label", Upstream, "about_repo_open"),
+                    Lead("about_bili_label", Bilibili, "about_bili_open"),
                     new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 10) },
                     Theme.Words(Words.Get(_lang, "about_data_title"), 13, Theme.B("Ink"), true),
                     new TextBlock
