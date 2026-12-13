@@ -157,7 +157,7 @@ The filter line is one `WrapPanel` of short menus, a hairline, four switches, an
 
 Popups open 6px below their anchor (Above only for About), are anchored to the control that opened them, and only one float is open at a time. Their body is 330px for pickers, 336px for presets, and 360px for About. Long lists scroll in one axis; they never wrap the popup into a tall wall.
 
-About-card link labels are the hyperlink themselves (for example `原作者 B 站主页` / `Original author's Bilibili`); there is no extra Open/打开 word and no raw URL. The URL lives in `NavigateUri` and the click handler; the tooltip names the destination. Keep this so the 360px card does not turn into a wall of wrapped addresses.
+About-card link labels are the hyperlink themselves (for example `原作者 B 站主页` / `Original author's Bilibili`); there is no trailing colon, no extra Open/打开 word and no raw URL. The URL lives in `NavigateUri` and the click handler; the tooltip names the destination. Keep this so the 360px card does not turn into a wall of wrapped addresses.
 
 ## Elevation & Depth
 
