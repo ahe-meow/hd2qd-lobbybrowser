@@ -123,10 +123,18 @@ namespace Hd2Qd.Verify
                 type.GetField("SortDesc", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(one, true);
                 var mapExField = type.GetField("MapExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
                 var varExField = type.GetField("VarExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var missionExField = type.GetField("MissionExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var followTagsField = type.GetField("FollowTags", BindingFlags.NonPublic | BindingFlags.Instance);
+                var followExField = type.GetField("FollowTagExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var crossField = type.GetField("Cross", BindingFlags.NonPublic | BindingFlags.Instance);
                 var randMinField = type.GetField("RandMin", BindingFlags.NonPublic | BindingFlags.Instance);
                 var randMaxField = type.GetField("RandMax", BindingFlags.NonPublic | BindingFlags.Instance);
                 if (mapExField != null) ((System.Collections.IList)mapExField.GetValue(one)).Add(3);
                 if (varExField != null) ((System.Collections.IList)varExField.GetValue(one)).Add("jet");
+                if (missionExField != null) ((System.Collections.IList)missionExField.GetValue(one)).Add("deadbeef");
+                if (followTagsField != null) ((System.Collections.IList)followTagsField.GetValue(one)).Add(2);
+                if (followExField != null) ((System.Collections.IList)followExField.GetValue(one)).Add(5);
+                crossField?.SetValue(one, "only");
                 randMinField?.SetValue(one, 5);
                 randMaxField?.SetValue(one, 30);
                 list.Add(one);
@@ -155,15 +163,29 @@ namespace Hd2Qd.Verify
                 // V33: the random join's age range is part of a preset; an older file gets 1/15
                 var randMin = first != null && randMinField != null ? (int)randMinField.GetValue(first) : -1;
                 var randMax = first != null && randMaxField != null ? (int)randMaxField.GetValue(first) : -1;
+                var savedMissionEx = first != null && missionExField != null
+                    ? ((System.Collections.IList)missionExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var savedFollowTags = first != null && followTagsField != null
+                    ? ((System.Collections.IList)followTagsField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var savedFollowEx = first != null && followExField != null
+                    ? ((System.Collections.IList)followExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var savedCross = first != null && crossField != null ? (string)crossField.GetValue(first) : null;
+                var v35Preset = savedMissionEx.SequenceEqual(new object[] { "deadbeef" })
+                    && savedFollowTags.SequenceEqual(new object[] { 2 })
+                    && savedFollowEx.SequenceEqual(new object[] { 5 })
+                    && savedCross == "only";
                 var fromJson = type.GetMethod("FromJson", BindingFlags.NonPublic | BindingFlags.Static);
                 var legacy = fromJson?.Invoke(null, new object[] { new Dictionary<string, object> { ["name"] = "old" } });
                 var legacyMin = legacy != null && randMinField != null ? (int)randMinField.GetValue(legacy) : -1;
                 var legacyMax = legacy != null && randMaxField != null ? (int)randMaxField.GetValue(legacy) : -1;
+                var legacyCross = legacy != null && crossField != null ? (string)crossField.GetValue(legacy) : null;
                 Check("presets round trip", saved == null && back != null && back.Count == 2 && name == "深夜刷样本"
                     && difficulty == 7 && planets == 1 && regionCount == 2 && sos && triPreset
-                    && randMin == 5 && randMax == 30 && legacyMin == 1 && legacyMax == 15,
+                    && randMin == 5 && randMax == 30 && legacyMin == 1 && legacyMax == 15
+                    && v35Preset && legacyCross == "",
                     "saved=" + (saved ?? "ok") + " count=" + (back == null ? -1 : back.Count) + " tri=" + triPreset
-                    + " rand=" + randMin + "/" + randMax + " legacy=" + legacyMin + "/" + legacyMax);
+                    + " rand=" + randMin + "/" + randMax + " legacy=" + legacyMin + "/" + legacyMax
+                    + " v35=" + v35Preset + " legacyCross=" + (legacyCross ?? "null"));
             }
             catch (Exception e)
             {
@@ -542,6 +564,124 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>V34/V35: follows round trip and filter rules, the crossplay flag on a room,
+        /// the mission exclude tri-state and the upstream fallback mission name.</summary>
+        static void CheckV35Features(Assembly asm)
+        {
+            try
+            {
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var inst = BindingFlags.NonPublic | BindingFlags.Instance;
+                var follows = asm.GetType("Hd2Qd.LobbyBrowser.Follows");
+                var bookType = asm.GetType("Hd2Qd.LobbyBrowser.FollowBook");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                var tables = asm.GetType("Hd2Qd.LobbyBrowser.Tables");
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage");
+                if (follows == null || bookType == null || roomType == null || tables == null || pageType == null)
+                { Check("v34/v35 follows and filters", false, "Follows/FollowBook/Room/Tables/LobbyPage missing"); return; }
+                var home = Path.Combine(Home(), "follows-" + Guid.NewGuid().ToString("N"));
+                var load = follows.GetMethod("Load", flags);
+                var save = follows.GetMethod("Save", flags);
+                var keyOf = follows.GetMethod("Key", flags);
+                var tagOf = follows.GetMethod("TagOf", flags);
+                var matches = follows.GetMethod("Matches", flags);
+                var book = load.Invoke(null, new object[] { home });
+                var tags = (string[])bookType.GetField("Tags", inst).GetValue(book);
+                var ids = (System.Collections.IDictionary)bookType.GetField("Ids", inst).GetValue(book);
+                var empty = tags.Length == 9 && tags.All(t => t == "") && ids.Count == 0;
+                tags[0] = "好友";
+                tags[1] = "常玩";
+                ids["76561198055677224"] = 1;
+                ids["e:ABCDEF1234567890"] = 0;
+                var saveError = (string)save.Invoke(null, new object[] { home, book });
+                var back = load.Invoke(null, new object[] { home });
+                var backTags = (string[])bookType.GetField("Tags", inst).GetValue(back);
+                var backIds = (System.Collections.IDictionary)bookType.GetField("Ids", inst).GetValue(back);
+                var roundTrip = saveError == null && backTags[0] == "好友" && backTags[1] == "常玩"
+                    && Equals(backIds["76561198055677224"], 1) && Equals(backIds["e:ABCDEF1234567890"], 0);
+                object RoomWith(string hostId, string hostEntity, string platform)
+                {
+                    var room = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("HostId", inst).SetValue(room, hostId);
+                    roomType.GetField("HostEntity", inst).SetValue(room, hostEntity);
+                    roomType.GetField("Platform", inst).SetValue(room, platform);
+                    return room;
+                }
+                var steamHost = RoomWith("76561198055677224", "", "steam");
+                var pcCross = RoomWith("", "ABCDEF1234567890", "steam");
+                var psnCross = RoomWith("", "ABCDEF1234567890", "psn");
+                var keysOk = (string)keyOf.Invoke(null, new object[] { steamHost }) == "76561198055677224"
+                    && (string)keyOf.Invoke(null, new object[] { pcCross }) == "e:ABCDEF1234567890"
+                    && (string)keyOf.Invoke(null, new object[] { psnCross }) == "";
+                var tagOk = (int)tagOf.Invoke(null, new object[] { back, "76561198055677224" }) == 1
+                    && (int)tagOf.Invoke(null, new object[] { back, "e:ABCDEF1234567890" }) == 0
+                    && (int)tagOf.Invoke(null, new object[] { back, "nobody" }) == -1;
+                var inc = new HashSet<int> { 1 };
+                var exc0 = new HashSet<int> { 0 };
+                var exc1 = new HashSet<int> { 1 };
+                var none = new HashSet<int>();
+                bool M(object room, HashSet<int> i, HashSet<int> e) => (bool)matches.Invoke(null, new object[] { back, room, i, e });
+                var filterOk = M(steamHost, inc, none) && !M(steamHost, none, exc1) && !M(pcCross, inc, none)
+                    && !M(pcCross, none, exc0) && M(pcCross, none, none) && !M(psnCross, inc, none)
+                    && M(psnCross, none, none) && M(psnCross, none, exc0);
+                var room = RoomWith("", "", "");
+                roomType.GetField("Crossplay", inst).SetValue(room, "0");
+                var json = (Dictionary<string, object>)roomType.GetMethod("ToJson", inst).Invoke(room, null);
+                var parsedRoom = roomType.GetMethod("FromJson", flags).Invoke(null, new object[] { json });
+                var crossOk = Equals(json["crossplay"], "0")
+                    && Equals(roomType.GetField("Crossplay", inst).GetValue(parsedRoom), "0");
+                var setFollow = roomType.GetMethod("SetFollow", inst);
+                setFollow.Invoke(steamHost, new object[] { "关注", true, null });
+                var followButton = (bool)roomType.GetProperty("FollowButton").GetValue(steamHost, null)
+                    && (string)roomType.GetProperty("FollowText").GetValue(steamHost, null) == "关注";
+                setFollow.Invoke(steamHost, new object[] { "2", false, "常玩" });
+                var followTag = !(bool)roomType.GetProperty("FollowButton").GetValue(steamHost, null)
+                    && (string)roomType.GetProperty("FollowText").GetValue(steamHost, null) == "2"
+                    && (string)roomType.GetProperty("FollowTip").GetValue(steamHost, null) == "常玩";
+                var followState = followButton && followTag;
+                var mission = tables.GetMethod("Mission", flags);
+                var zh5b = (string)mission.Invoke(null, new object[] { "5b633ea7", "zh-CN" });
+                var en5b = (string)mission.Invoke(null, new object[] { "5b633ea7", "en" });
+                var nameOk = zh5b == "中和异常遗物" && en5b == "NEUTRALIZE ANOMALOUS ARTIFACTS";
+                var cols = (double[])pageType.GetField("Columns", flags).GetValue(null);
+                var heads = (string[])pageType.GetField("Heads", flags).GetValue(null);
+                var aligned = (bool[])pageType.GetField("AlignRight", flags).GetValue(null);
+                var numeric = (bool[])pageType.GetField("Numeric", flags).GetValue(null);
+                var sorts = pageType.GetField("SortOf", flags).GetValue(null) as Array;
+                var shapeOk = cols.Length == 13 && heads.Length == 13 && aligned.Length == 13
+                    && numeric.Length == 13 && sorts != null && sorts.Length == 13 && heads[11] == "col_follow";
+                var rowXaml = pageType.GetProperty("Row", flags)?.GetValue(null) as string ?? "";
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
+                var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
+                var keys = new[]
+                {
+                    "col_follow", "follow", "follows_btn", "follows_open", "tip_follows", "tag_title", "tag_empty",
+                    "tag_new_prompt", "tag_delete_confirm", "tag_unfollow", "tag_none", "filter_follow_all",
+                    "filter_follow_tri_n", "filter_mission_tri_n", "filter_cross_all", "filter_cross_only",
+                    "filter_cross_exclude", "cross_tip", "cross_only", "cross_exclude",
+                };
+                var wordsOk = keys.All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\""));
+                var wired = page.Contains("void PickFollows()") && page.Contains("void PickFollowTag(")
+                    && page.Contains("void PickCross()")
+                    && page.Contains("Follows.Matches(_follows, room, _followSel, _followEx)")
+                    && page.Contains("room.Crossplay == \"0\"")
+                    && page.Contains("_missionEx")
+                    && rowXaml.Contains("{Binding FollowText}") && rowXaml.Contains("{Binding FollowButton}")
+                    && rowXaml.Contains("Tag='follow'");
+                Check("v34/v35 follows and filters",
+                    empty && roundTrip && keysOk && tagOk && filterOk && crossOk && followState && nameOk && shapeOk && wordsOk && wired,
+                    "empty=" + empty + " roundTrip=" + roundTrip + " keys=" + keysOk + " tag=" + tagOk
+                    + " filter=" + filterOk + " cross=" + crossOk + " follow=" + followState + " name=" + zh5b + "/" + en5b
+                    + " shape=" + shapeOk + " words=" + wordsOk + " wired=" + wired);
+            }
+            catch (Exception e)
+            {
+                Check("v34/v35 follows and filters", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>The accelerator adapter is found by its name: the vendor's own (奇游) or a
         /// generic TUN/TAP name, never an ordinary Ethernet/Wi-Fi adapter.</summary>
         static void CheckPingRoute(Assembly asm)
@@ -760,8 +900,11 @@ namespace Hd2Qd.Verify
 
                 // the game's SDK names the getter differently from older ones; binding only
                 // v003 once made every Steam ping silently unavailable
-                // .NET stores string literals as UTF-16 in the assembly's user-string heap
-                var symbols = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(asm.Location));
+                // .NET stores string literals as UTF-16 in the assembly's user-string heap;
+                // the heap's start can land on an odd byte offset, so read both alignments
+                var bytes = File.ReadAllBytes(asm.Location);
+                var symbols = System.Text.Encoding.Unicode.GetString(bytes)
+                    + System.Text.Encoding.Unicode.GetString(bytes, 1, bytes.Length - 1);
                 Check("steam networking utils getters", symbols.Contains("SteamAPI_SteamNetworkingUtils_v003")
                     && symbols.Contains("SteamAPI_SteamNetworkingUtils_SteamAPI_v004"));
 
@@ -2076,6 +2219,7 @@ namespace Hd2Qd.Verify
 
             CheckPresets(asm);
             CheckRandomJoin(asm);
+            CheckV35Features(asm);
             CheckData(asm);
             CheckSummary(asm);
             CheckFiles(asm);

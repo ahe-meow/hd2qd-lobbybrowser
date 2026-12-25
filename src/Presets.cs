@@ -25,6 +25,11 @@ namespace Hd2Qd.LobbyBrowser
         internal bool HideFull;
         internal bool SosOnly;
         internal List<string> Missions = new List<string>();
+        internal List<string> MissionExcludes = new List<string>();
+        internal List<int> FollowTags = new List<int>();
+        internal List<int> FollowTagExcludes = new List<int>();
+        /// <summary>V35: "" (off), "only" (crossplay-enabled hosts) or "exclude".</summary>
+        internal string Cross = "";
         internal int Sort;
         internal bool SortDesc;
         /// <summary>V33: the random join's age range, in minutes.</summary>
@@ -48,6 +53,10 @@ namespace Hd2Qd.LobbyBrowser
             ["hideFull"] = HideFull,
             ["sosOnly"] = SosOnly,
             ["missions"] = new List<object>(Missions),
+            ["missionExcludes"] = new List<object>(MissionExcludes),
+            ["followTags"] = FollowTags.ConvertAll(f => (object)f),
+            ["followTagExcludes"] = FollowTagExcludes.ConvertAll(f => (object)f),
+            ["cross"] = Cross,
             ["sort"] = Sort,
             ["sortDesc"] = SortDesc,
             ["randMin"] = RandMin,
@@ -59,11 +68,14 @@ namespace Hd2Qd.LobbyBrowser
             var preset = new Preset();
             preset.Name = Text(d, "name");
             preset.Difficulty = Number(d, "difficulty");
-            foreach (var key in new[] { "difficulties", "maps", "mapExcludes" })
+            foreach (var key in new[] { "difficulties", "maps", "mapExcludes", "followTags", "followTagExcludes" })
                 if (d.TryGetValue(key, out var values) && values is System.Collections.IList entries)
                 {
                     var target = key == "maps" ? preset.Maps
-                        : key == "mapExcludes" ? preset.MapExcludes : preset.Difficulties;
+                        : key == "mapExcludes" ? preset.MapExcludes
+                        : key == "followTags" ? preset.FollowTags
+                        : key == "followTagExcludes" ? preset.FollowTagExcludes
+                        : preset.Difficulties;
                     foreach (var v in entries) if (v != null) target.Add(Convert.ToInt32(v));
                 }
             if (d.TryGetValue("vars", out var vars) && vars is System.Collections.IList varList)
@@ -78,6 +90,8 @@ namespace Hd2Qd.LobbyBrowser
             preset.SosOnly = Flag(d, "sosOnly", false);
             preset.Sort = Number(d, "sort");
             preset.SortDesc = Flag(d, "sortDesc", false);
+            var cross = Text(d, "cross");
+            preset.Cross = cross == "only" || cross == "exclude" ? cross : "";
             // an older file has no range: 1–15 minutes, the recommended one
             preset.RandMin = Number(d, "randMin", 1);
             preset.RandMax = Number(d, "randMax", 15);
@@ -91,6 +105,9 @@ namespace Hd2Qd.LobbyBrowser
             if (d.TryGetValue("missions", out var missions) && missions is System.Collections.IList hashes)
                 foreach (var m in hashes)
                     if (m is string s) preset.Missions.Add(s);
+            if (d.TryGetValue("missionExcludes", out var missionEx) && missionEx is System.Collections.IList missionExList)
+                foreach (var m in missionExList)
+                    if (m is string s) preset.MissionExcludes.Add(s);
             return preset;
         }
 

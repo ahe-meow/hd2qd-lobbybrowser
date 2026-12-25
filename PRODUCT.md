@@ -38,6 +38,7 @@ An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks St
 - The scan runs in a process of its own: from Quick Deploy 0.27.0, `host["run_command"]` runs the plugin's `scan` command in the manager's own program started again without a window; the stand-alone build restarts itself with `--scan`. Steam's Stop ends that child, not the manager.
 - Planet-level variant names in Simplified Chinese come from the game's own localisation data, not paraphrases.
 - Mission and map-type data follow upstream V31: the tables carry the seven hashes of game patch 7.2.0, and map type 3 is Megacity / 特大城市.
+- Follow tags, the mission exclude mode and the crossplay-enabled host filter follow upstream V34/V35: hosts are followed by SteamID64 or PlayFab entity id into nine local tag slots kept in `follows.json`; the Mission picker is tri-state like Map and Variant; crossplay-enabled hosts (lobby key 20 = 0) can be shown only or hidden, and presets keep all three choices.
 - Mission names: a hash the tables do not know is named from the packet's primary objective — upstream's 28-objective fallback — shown in italic and marked as an inference; a mission neither source names can be named by the player, and that name is saved in `mission_names_custom.json` for both languages and kept across updates.
 - Estimate and relay columns are labelled as estimates: the lobby publishes a host coordinate, not a host IP, so no measured host P2P latency exists.
 - Themes, tokens and control styles come from the manager (`Ground900`/`Ground700`, `Grid`, `Ink`, `Muted`, `Yellow`, `Blue`; Ghost/Primary/Chip/Tick). No parallel palette or style set.
@@ -47,7 +48,7 @@ An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks St
 
 - Name: HD2QD Lobby Browser. The upstream project (QLongYan / HD2LobbyBrowser, MIT) is credited in both docs and the UI.
 - Voice: industrial, utilitarian, game-console — concise and confident, no decorative flourishes.
-- Feature parity with upstream V26–V32 is an explicit commitment; names and data come from upstream or the game, not invented copy. Parity includes naming a mission no table knows: inferred from its primary objective (labelled as such) or typed in by the player and kept locally.
+- Feature parity with upstream V26–V35 is an explicit commitment; names and data come from upstream or the game, not invented copy. Parity includes naming a mission no table knows: inferred from its primary objective (labelled as such) or typed in by the player and kept locally.
 
 ## Evidence on Hand
 

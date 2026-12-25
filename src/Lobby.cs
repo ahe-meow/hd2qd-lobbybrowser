@@ -55,6 +55,10 @@ namespace Hd2Qd.LobbyBrowser
         /// whose host PlayFab did not answer for).</summary>
         internal string Platform = "";
 
+        /// <summary>Steam lobby key 20: "0" when the host enabled crossplay, "1" when it is off,
+        /// empty when the lobby did not publish it.</summary>
+        internal string Crossplay = "";
+
         /// <summary>This PC's latency to the lobby's region's Steam relay, in ms; null when the
         /// region is unknown or did not answer.</summary>
         internal int? Ping;
@@ -96,6 +100,20 @@ namespace Hd2Qd.LobbyBrowser
         public string VariantText { get; set; }
         /// <summary>V28: the lobby this player is in, pinned to the top and tinted gold.</summary>
         public bool IsMine { get; set; }
+        /// <summary>V34: the follow cell — "Follow" while not followed, the tag number once
+        /// followed, a dash when the host has no stable id (a console host).</summary>
+        public string FollowText { get; set; } = "—";
+        public bool FollowButton { get; set; }
+        public string FollowTip { get; set; }
+
+        internal void SetFollow(string text, bool button, string tip)
+        {
+            if (FollowText != text) { FollowText = text; Raise("FollowText"); }
+            if (FollowButton != button) { FollowButton = button; Raise("FollowButton"); }
+            if (FollowTip != tip) { FollowTip = tip; Raise("FollowTip"); }
+        }
+
+        void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
         /// <summary>The four row switches, shared by the scan process before it sends a batch and by
         /// the window when a switch changes: the same room must survive in both places.</summary>
@@ -195,6 +213,7 @@ namespace Hd2Qd.LobbyBrowser
             ["created"] = Created,
             ["hostEntity"] = HostEntity ?? "",
             ["platform"] = Platform ?? "",
+            ["crossplay"] = Crossplay ?? "",
         };
 
         internal static Room FromJson(Dictionary<string, object> d)
@@ -227,6 +246,7 @@ namespace Hd2Qd.LobbyBrowser
             room.Created = Long(d, "created", -1);
             room.HostEntity = Text(d, "hostEntity");
             room.Platform = Text(d, "platform");
+            room.Crossplay = Text(d, "crossplay");
             room.Ping = null;                 // measured by the window, not carried by the scan
             room.PingEstimated = false;       // ditto: the manager decides which number to show
             return room;

@@ -68,6 +68,12 @@ const MANUAL = [
     note: 'User-reported in-game name matched by value to official strings_missions_cn (Key 3141709354, us = CONFISCATE ASSETS); absent from HD2Runtime and game.dll static bytes.' },
 ];
 
+// official strings_missions_cn has no entry for these text IDs; the name comes from upstream
+// HD2LobbyBrowser V35 instead, and official text wins again if the game ever adds one
+const UPSTREAM_ZH = {
+  '5b633ea7': '中和异常遗物',
+};
+
 const norm = s => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const stripEnPrefix = s => (s || '').replace(/^(Blitz|Commando): /i, '').trim();
 const usable = s => typeof s === 'string' && s.trim() !== '' && !/^#ERROR|^#MISSING|^<c=/i.test(s);
@@ -102,7 +108,7 @@ function main() {
   const nextZh = { ...zh };
   const nextEn = { ...en };
   const changes = [];
-  const stats = { legacy: 0, zh: 0, en: 0, unchanged: 0, noOfficialText: 0, manual: 0 };
+  const stats = { legacy: 0, zh: 0, fallback: 0, en: 0, unchanged: 0, noOfficialText: 0, manual: 0 };
 
   for (const m of MANUAL) {
     if (nextZh[m.hash] !== m.zh || nextEn[m.hash] !== m.en) stats.manual++;
@@ -128,6 +134,13 @@ function main() {
         nextZh[hash] = v;
         stats.zh++;
         changes.push({ hash, field: 'zh', from: zh[hash], to: v, id, tc: gameTc, source: 'cn' });
+      }
+    } else if (UPSTREAM_ZH[hash]) {
+      const v = UPSTREAM_ZH[hash];
+      if (norm(v) !== norm(zh[hash])) {
+        nextZh[hash] = v;
+        stats.fallback++;
+        changes.push({ hash, field: 'zh', from: zh[hash], to: v, id, tc: gameTc, source: 'upstream V35' });
       }
     } else stats.noOfficialText++;
 
@@ -168,6 +181,7 @@ function main() {
     `- Plugin keys: ${Object.keys(zh).length} (kept unchanged)`,
     `- Legacy hashes kept verbatim: ${stats.legacy} (${legacy.join(', ')})`,
     `- Chinese names replaced with official game text: ${stats.zh}`,
+    `- Chinese names filled from upstream V35 (no official text): ${stats.fallback}`,
     `- English names replaced with HD2Runtime game-derived text: ${stats.en}`,
     `- No usable official text, kept: ${stats.noOfficialText}`,
     `- Manual additions: ${stats.manual}`,
@@ -182,6 +196,11 @@ function main() {
   for (const c of changes) lines.push(`| ${c.hash} | ${c.field} | ${c.from} | ${c.to} | ${c.id} | ${c.tc || ''} | ${c.source} |`);
   lines.push('', '## Manual additions', '', '| hash | zh | en | tc | text ID | source |', '|---|---|---|---|---|---|');
   for (const m of MANUAL) lines.push(`| ${m.hash} | ${m.zh} | ${m.en} | ${m.tc} | ${m.id} | ${m.note} |`);
+  lines.push('', '## Upstream fallbacks', '', '| hash | zh | text ID | source |', '|---|---|---|---|');
+  for (const hash of Object.keys(UPSTREAM_ZH)) {
+    const r = runtime[hash] || {};
+    lines.push(`| ${hash} | ${UPSTREAM_ZH[hash]} | ${r.nameId || ''} | upstream HD2LobbyBrowser V35; official strings_missions_cn has no usable entry, official text wins if one is added |`);
+  }
   lines.push('');
   fs.mkdirSync(path.dirname(report), { recursive: true });
   fs.writeFileSync(report, lines.join('\n'), 'utf8');

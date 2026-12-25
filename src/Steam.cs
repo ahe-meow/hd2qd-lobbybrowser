@@ -522,6 +522,7 @@ namespace Hd2Qd.LobbyBrowser
             // to the player's own id then) — but it is exactly what PlayFab wants to say which
             // platform the host plays on (Platforms.cs)
             var crossplay = Data(lobby, "20");
+            room.Crossplay = crossplay;
             var host = Data(lobby, "3");
             if (crossplay == "1")
             {
