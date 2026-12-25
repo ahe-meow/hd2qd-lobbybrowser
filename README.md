@@ -65,25 +65,28 @@ to `mission_names_custom.json`, applied to the rows at once; the file survives p
 a mission the game adds later reads by the player's own name. A name is saved in the language it
 was typed in and still shows in the other.
 
-Upstream V33–V35 additions: **Follow** (V34) is a column right of Host — a host with a stable id
-(SteamID64, or `e:` plus the PlayFab entity id for a crossplay lobby whose host is on Steam) shows a
-**Follow** button; clicking it picks one of nine tag slots, creating a name of up to 20 characters
-when the slot is empty. Once followed the cell shows the slot number, with the tag name on hover,
-and the slot's ✕ deletes the tag and unfollows its hosts. The **Follow** menu in the filter row
-lists the named tags with their host counts and the same tri-state ticks as Map and Variant
-(include, exclude), plus **Open follows.json** in its footer; `follows.json` sits beside the presets
-and is written whole. A console host (PS/Xbox) has no stable id and shows a dash. The **Mission**
-picker now uses the same tri-state ticks, so missions can be excluded as well as included, and a
-preset stores the excluded hashes too. **Crossplay** in the filter row filters by the host's
-crossplay flag (lobby key 20): **Only crossplay-enabled rooms** or **Hide crossplay-enabled rooms**,
-with the explanation in the menu; a preset keeps the chosen mode. The mission-name table was
+Upstream V33–V35 additions, with follows replaced by host tags: the **Tags** column right of Host shows
+a host's first tag as a coloured chip (with a `+N` count of the remaining tags); hovering or clicking it
+opens the host's tag card (host name · host id, ordered tag chips, `+` to add). A host with a stable id
+(SteamID64, or `e:` plus the PlayFab entity id for a crossplay lobby whose host is on Steam) can carry up
+to 10 tags from a shared library of at most 30 tags; each tag has a stable id, a unique name (up to 20
+characters) and one of HD2QD's six palette colours, and can be renamed or recoloured in the tag filter
+card. The tag card's ✕ arms on the first click and detaches the tag on the second; dragging reorders a
+host's tags. The **Tags** filter card gives every library tag the tri-state ticks (include, exclude) and
+its count in current results; hovering a row shows ✎ for editing or deleting a tag, and **Export** /
+**Import** read and write a JSON file (`version`, `tags`, `hosts`) with merge-by-name or overwrite. A
+console host (PS/Xbox) has no stable id and shows a dash. When the old `follows.json` exists the window
+offers to migrate it into `tags.json`, converting old presets and deleting the old file. **Crossplay** is
+a three-state button right of SOS: no filter, only crossplay-enabled rooms, or hide them (yellow fill and
+hazard stripes); clicking cycles the states at once. The **Mission** picker groups mission hashes by
+display name and has no exclude mode. The mission-name table was
 re-synced from the game's own Simplified Chinese localisation (no official text changed); text ID
 `5b633ea7` still has no Chinese entry in the game files, so its name comes from upstream V35
 (**中和异常遗物**), and official text wins again if the game adds one later.
 
 The filter row is one line of two groups with a hairline between them: the menus (Planet, Front,
-Scan, Difficulty, Mission, Map, Variant, Region, Follow, Crossplay, Presets) and the four toggle buttons (Public,
-Session, Not full, SOS) — each a short word with the whole sentence in its tip — with a yellow
+Scan, Difficulty, Mission, Map, Variant, Region, Tags, Presets) and the five toggle buttons (Public,
+Session, Not full, SOS, Crossplay) — each a short word with the whole sentence in its tip — with a yellow
 **Refresh** docked at the far right. The four switches re-filter the rooms already listed as soon
 as they change; they still apply to the next scan. The **Front** menu lists the three races with the room count
 of the current results; ticking one narrows the visible rows at once and also decides which
@@ -98,7 +101,7 @@ number actually queried is never a mystery. Only when the planet table is unavai
 scan fall back to one worldwide answer. **Mission**, **Map**, **Variant** and **Region** filters narrow the results already in hand,
 so they cost no scan.
 **Presets** keep a set of all of that under a name (planets, fronts, difficulty, the switches,
-the missions, the regions, the sort) and put it back with one click; they live in
+the mission names, the tag filter, the regions, the sort) and put it back with one click; they live in
 `presets.json` in the plugin's folder in the manager's settings. Each name has its own line with
 **Load** and **Delete** beside it, so a long list costs one line a preset — a card of the manager's,
 not a menu item per action.
@@ -317,18 +320,20 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 建立时间取自大厅自己公布的创建时间戳，窗口开着时会跟着实际时间走：不足 1 分钟显示 `<1分钟`，
 1–15 分钟显示如 `12分钟前`，超过 15 分钟显示 `>15分钟`，Steam 没给出可用时间则显示 `未知`。
 
-上游 V33–V35 增补：**关注**（V34）是「房主」右边的一列——有稳定 id 的房主（SteamID64，或跨平台房里房主在
-Steam 时的 `e:` + PlayFab 实体 id）显示**关注**按钮，点击后选 1–9 号标签位，空标签位可现场新建名称（最多
-20 字）。关注后该格显示标签序号，悬停显示标签名；标签右边的 ✕ 删除标签并清掉该标签下的关注。筛选行的
-**关注**菜单列出已命名的标签、各自关注人数，沿用地图与变种的三种勾选状态（包含 / 排除），底部有
-**打开本地关注文档**；`follows.json` 与预设放在同一目录，整文件写入。PS / Xbox 房主没有稳定 id，显示横线。
-**任务**面板改用同样的三种勾选状态，可排除任务，预设也保存被排除的哈希。筛选行的**跨平台**按房主的
-跨平台开关（大厅键 20）筛选：**只看开启跨平台房间**或**不看开启跨平台房间**，菜单里写明含义，预设保存
-所选模式。任务名表已按游戏本体官方简中本地化重新同步（官方文本无变化）；文本 ID `5b633ea7` 在游戏文件里
-仍没有中文条目，其名称取自上游 V35（**中和异常遗物**），以后游戏补了官方文本仍以官方为准。
+上游 V33–V35 增补，关注改为房主标签：**标签**列在「房主」右边，显示房主第一个标签的色块（右侧 `+N`
+为其余标签数）；悬停或点击打开标签卡片（用户名 · 房主标识、按顺序排列的标签色块、`+` 添加）。有稳定 id
+的房主（SteamID64，或跨平台房里房主在 Steam 时的 `e:` + PlayFab 实体 id）最多挂 10 个标签，标签来自最多
+30 个的共享标签库；每个标签有稳定 ID、唯一名称（≤20 字）和 HD2QD 六色色板中的一色，可在标签筛选卡片里改名
+改色。卡片里的 ✕ 第一次点击进入待删、第二次点击才从该房主移除；按住拖动可排序。**标签**筛选卡片沿用三态
+勾选（包含 / 排除）并显示当前结果里的房主数；行悬停出现 ✎ 可编辑或删除标签，底部**导出 / 导入**读写 JSON
+文件（`version`、`tags`、`hosts`），可选择按名称合并或覆盖。PS / Xbox 房主没有稳定 id，显示横线。发现旧
+`follows.json` 时窗口会提示迁移到 `tags.json`，转换旧预设后删除旧文件。**跨平台**变成 SOS 右侧的三态按钮：
+不过滤 / 只看开启跨平台 / 不看开启跨平台（黄底与斜纹区分），点击循环并立即筛选。**任务**面板按显示名把
+同名哈希合并成一项，不再有排除模式。任务名表已按游戏本体官方简中本地化重新同步（官方文本无变化）；文本 ID
+`5b633ea7` 在游戏文件里仍没有中文条目，其名称取自上游 V35（**中和异常遗物**），以后游戏补了官方文本仍以官方为准。
 
-筛选行是一整行两组，组间一条细线：能展开的（星球、战线、扫描、难度、任务、地图、变种、地区、关注、跨平台、预设）和四个
-toggle 按钮（公开房 / 有会话 / 未满员 / SOS，完整含义在悬停提示里），最右侧是黄色的**刷新**。
+筛选行是一整行两组，组间一条细线：能展开的（星球、战线、扫描、难度、任务、地图、变种、地区、标签、预设）和五个
+toggle 按钮（公开房 / 有会话 / 未满员 / SOS / 跨平台，完整含义在悬停提示里），最右侧是黄色的**刷新**。
 **战线**菜单列出三个种族及当前结果里的房间数，勾选后立即缩小列表，不触发扫描。**星球**选择器
 （可搜索，**全选 / 反选**只作用于搜索后可见的行）让扫描只向 Steam 要这些星球；不挑星球时，
 **扫描**滑块决定每战线扫几个最热闹的星球（5–15，默认 5），拖动时就显示大致耗时；只有读不到
@@ -348,7 +353,7 @@ Steam 的七个地区（AS / NA / EU / OC / SA / ME / AF）共用一个可搜索
 `mission_names_custom.json` 并立刻应用到行上；该文件随插件升级保留，以后游戏新增的任务就能按玩家
 自己的名字读出来。名字按输入时的语言保存，另一种语言也同样显示。
 **预设**把这些条件
-（星球、战线、难度、开关、任务、地图、变种、地区、排序）连同名字存起来，一键套回；存在管理器设置目录下插件自己的文件夹里的
+（星球、战线、难度、开关、任务名、标签筛选、地区、排序）连同名字存起来，一键套回；存在管理器设置目录下插件自己的文件夹里的
 `presets.json`。每个名字独占一行，**载入**与**删除**就在同一行右侧——预设再多也只占“每套一行”，
 不随动作数量翻倍。
 

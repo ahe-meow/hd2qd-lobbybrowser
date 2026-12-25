@@ -14,6 +14,7 @@
   <SolidColorBrush x:Key="Muted" Color="#A9A596"/>
   <SolidColorBrush x:Key="Yellow" Color="#FFD23F"/>
   <SolidColorBrush x:Key="Blue" Color="#5AAAFF"/>
+  <SolidColorBrush x:Key="Red" Color="#E5484D"/>
   <SolidColorBrush x:Key="TapeInk" Color="#14120A"/>
   <SolidColorBrush x:Key="YellowWash" Color="#1FFFD23F"/>
 
@@ -50,6 +51,32 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Opacity" Value="0.4"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- destructive action: red border, fills red on hover; never a decoration -->
+  <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource Ghost}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Red}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="FontWeight" Value="Bold"/>
+    <Setter Property="Padding" Value="16,0"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="b" Property="Background" Value="{StaticResource Red}"/>
+              <Setter Property="Foreground" Value="{StaticResource Ink}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

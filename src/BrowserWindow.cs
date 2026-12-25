@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace Hd2Qd.LobbyBrowser
 {
@@ -112,7 +113,7 @@ namespace Hd2Qd.LobbyBrowser
         // the table's columns, in the same stars in the header and in every row
         // the front column carries the variant names under the front, so it needs room
         static readonly double[] Columns = { 1.25, 1.3, 0.6, 0.58, 1.25, 0.55, 0.5, 0.55, 0.36, 0.62, 0.85, 0.55, 0.48 };
-        static readonly string[] Heads = { "col_planet", "col_front", "col_diff", "col_members", "col_mission", "col_priv", "col_platform", "col_region", "col_sos", "col_ping", "col_host", "col_follow", "col_age" };
+        static readonly string[] Heads = { "col_planet", "col_front", "col_diff", "col_members", "col_mission", "col_priv", "col_platform", "col_region", "col_sos", "col_ping", "col_host", "col_tag", "col_age" };
         static readonly bool[] AlignRight = { false, false, false, true, false, false, false, false, false, true, false, false, true };
         static readonly bool[] Numeric = { false, false, false, true, false, false, false, false, false, true, false, false, true };
         static readonly Sort?[] SortOf = { Sort.Planet, Sort.Front, Sort.Diff, Sort.Members, Sort.Mission, Sort.Privacy, Sort.Platform, Sort.Region, null, Sort.Ping, Sort.Host, null, Sort.Age };
@@ -165,8 +166,8 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _mapButton;
         readonly Button _variantButton;
         readonly Button _regionButton;
-        readonly Button _followButton;
-        readonly Button _crossButton;
+        readonly Button _tagButton;
+        readonly ToggleButton _crossButton;
         readonly Button _presetButton;
         readonly Button _join;
         readonly Grid _joinSplit;
@@ -181,18 +182,26 @@ namespace Hd2Qd.LobbyBrowser
         ContextMenu _openMenu;
         readonly Func<string, string, string, string> _askText;
         readonly HashSet<int> _planets = new HashSet<int>();
-        readonly HashSet<string> _missions = new HashSet<string>();     // by mission hash
-        readonly HashSet<string> _missionEx = new HashSet<string>();    // excluded mission hashes
+        readonly HashSet<string> _missions = new HashSet<string>();     // by display name
         readonly HashSet<int> _mapSel = new HashSet<int>();             // V26/V27: contains-any
         readonly HashSet<int> _mapEx = new HashSet<int>();              // excluded map types
         readonly HashSet<string> _varSel = new HashSet<string>();       // V27: contains-any
         readonly HashSet<string> _varEx = new HashSet<string>();        // excluded variants
         readonly HashSet<string> _regions = new HashSet<string>();      // upstream: region codes
         readonly HashSet<int> _difficulties = new HashSet<int>();       // V28: 0 = any
-        FollowBook _follows = new FollowBook();                          // V34: tag slots + host ids
-        readonly HashSet<int> _followSel = new HashSet<int>();          // selected tag slots
-        readonly HashSet<int> _followEx = new HashSet<int>();           // excluded tag slots
+        TagLibrary _tags = new TagLibrary();                             // shared tag library + host tags
+        readonly HashSet<string> _tagSel = new HashSet<string>();        // included tag ids
+        readonly HashSet<string> _tagEx = new HashSet<string>();         // excluded tag ids
         string _crossMode = "";                                          // V35: "", "only", "exclude"
+        Popup _tagCard;                                                  // host tag card (hover/click)
+        Room _tagCardRoom;
+        FrameworkElement _tagCardAnchor;
+        bool _tagCardAdd;                                                // card shows the add panel
+        bool _tagCardPointer;
+        readonly DispatcherTimer _tagOpenTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+        readonly DispatcherTimer _tagCloseTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
+        Button _tagHoverButton;
+        Action _tagDragCancel;
         string _selfLobby = "";                                          // V28: my current lobby
         int _randMin = 1;                                                // V33: random join's age range
         int _randMax = 15;
@@ -249,7 +258,7 @@ namespace Hd2Qd.LobbyBrowser
             _ageTimer.Tick += (s, e) => { foreach (var room in _rooms) room.RefreshAge(); };
             _ageTimer.Start();
             _home = host != null && host.TryGetValue("home", out var home) ? home as string : null;
-            _follows = Follows.Load(_home);
+            _tags = Tags.Load(_home);
             _scanTotal = ScanSettings.Load(_home, SelectedFronts().Count);
             _foot = host != null && host.TryGetValue("foot", out var foot) ? foot as Action<string, string> : null;
             _askText = host != null && host.TryGetValue("ask_text", out var ask) ? ask as Func<string, string, string, string> : null;
@@ -278,12 +287,23 @@ namespace Hd2Qd.LobbyBrowser
             _regionButton = Farm(Words.Get(lang, "filter_region_all"), "Ghost");
             _regionButton.ToolTip = Words.Get(lang, "region_tip");
             _regionButton.Click += (s, e) => PickRegions();
-            _followButton = Farm(Words.Get(lang, "filter_follow_all"), "Ghost");
-            _followButton.ToolTip = Words.Get(lang, "tip_follows");
-            _followButton.Click += (s, e) => PickFollows();
-            _crossButton = Farm(Words.Get(lang, "filter_cross_all"), "Ghost");
-            _crossButton.ToolTip = Words.Get(lang, "cross_tip");
-            _crossButton.Click += (s, e) => PickCross();
+            _tagButton = Farm(Words.Get(lang, "filter_tag_all"), "Ghost");
+            _tagButton.ToolTip = Words.Get(lang, "tip_tags");
+            _tagButton.Click += (s, e) => PickTags();
+            _crossButton = new ToggleButton
+            {
+                Content = Words.Get(lang, "filter_cross_all"), Style = CrossChipStyle(), FontSize = 12,
+                Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = Words.Get(lang, "cross_tip"),
+            };
+            Chrome.Name(_crossButton, Words.Get(lang, "filter_cross_all"), "cross_mode");
+            _crossButton.Click += (s, e) =>
+            {
+                _crossMode = _crossMode == "" ? "only" : _crossMode == "only" ? "exclude" : "";
+                SyncCrossButton();
+                UpdateFilterLabels();
+                ShowRows();
+            };
             _presetButton = Farm(Words.Get(lang, "preset"), "Ghost");
             _presetButton.Click += (s, e) => PickPresets();
 
@@ -367,8 +387,7 @@ namespace Hd2Qd.LobbyBrowser
             bar.Children.Add(_mapButton);
             bar.Children.Add(_variantButton);
             bar.Children.Add(_regionButton);
-            bar.Children.Add(_followButton);
-            bar.Children.Add(_crossButton);
+            bar.Children.Add(_tagButton);
             bar.Children.Add(_presetButton);
             bar.Children.Add(Rule());
             _publicOnly = Toggle(lang, "tick_public", "public_only", true);
@@ -379,6 +398,7 @@ namespace Hd2Qd.LobbyBrowser
             bar.Children.Add(_hideNoSession);
             bar.Children.Add(_hideFull);
             bar.Children.Add(_sosOnly);
+            bar.Children.Add(_crossButton);
 
             // the table: a card of the manager's, its words over the columns, a grid line, the rows
             var table = new Grid();
@@ -440,16 +460,27 @@ namespace Hd2Qd.LobbyBrowser
             root.Children.Add(bottom);
             root.Children.Add(_progressTrack);
             Root = root;
-            // the first open of the process says who wrote this; later opens stay quiet
-            if (!_aboutShown)
+            Root.PreviewKeyDown += (s, e) =>
             {
-                _aboutShown = true;
-                Root.Loaded += (s, e) => Root.Dispatcher.BeginInvoke(new Action(PickAbout), DispatcherPriority.ApplicationIdle);
-            }
+                if (e.Key == Key.Escape && _tagCard != null) { CloseTagCard(); e.Handled = true; }
+            };
+            // the first open of the process says who wrote this, unless old follows data is waiting
+            Root.Loaded += (s, e) =>
+            {
+                var legacy = Tags.LegacyStats(_home, out _, out _);
+                if (legacy) _aboutShown = true;
+                if (legacy) Root.Dispatcher.BeginInvoke(new Action(ShowMigrationPrompt), DispatcherPriority.ApplicationIdle);
+                else if (!_aboutShown)
+                {
+                    _aboutShown = true;
+                    Root.Dispatcher.BeginInvoke(new Action(PickAbout), DispatcherPriority.ApplicationIdle);
+                }
+            };
 
             BuildHeader();
             UpdateFilterLabels();
             _showHint = true;
+            DressTags();
             ShowRows();
             SetStatus(Words.Get(lang, "ready"));
         }
@@ -544,16 +575,55 @@ namespace Hd2Qd.LobbyBrowser
             VirtualizingPanel.SetIsVirtualizing(_list, true);
             VirtualizingPanel.SetScrollUnit(_list, ScrollUnit.Pixel);
             _list.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRowButtonClick));
+            _list.MouseMove += (s, e) => OnListMouseMove(e);
+            _list.MouseLeave += (s, e) => { _tagHoverButton = null; ArmTagCardClose(); };
+            _tagOpenTimer.Tick += (s, e) =>
+            {
+                _tagOpenTimer.Stop();
+                if (_tagHoverButton == null || !_tagHoverButton.IsMouseOver) return;
+                if (_tagHoverButton.DataContext is Room room) OpenTagCard(room, _tagHoverButton);
+            };
+            _tagCloseTimer.Tick += (s, e) =>
+            {
+                _tagCloseTimer.Stop();
+                if (_tagCard == null || _tagCardPointer) return;
+                if (_tagHoverButton != null && _tagHoverButton.IsMouseOver) return;
+                CloseTagCard();
+            };
         }
 
-        /// <summary>A click on the Follow button inside a row: the button lives in the row's
-        /// template, so the event bubbles to the list and the room comes from its DataContext.</summary>
+        /// <summary>A click on a tag cell button opens the host's tag card at once; hover is
+        /// handled by the list's mouse-move timer.</summary>
         void OnRowButtonClick(object sender, RoutedEventArgs e)
         {
             var button = FindButton(e.OriginalSource);
-            if (button == null || !Equals(button.Tag, "follow") || !(button.DataContext is Room room)) return;
+            if (button == null || !(button.DataContext is Room room)) return;
+            if (!Equals(button.Tag, "tag") && !Equals(button.Tag, "tagadd")) return;
             e.Handled = true;
-            PickFollowTag(room, button);
+            _tagOpenTimer.Stop();
+            _tagCloseTimer.Stop();
+            OpenTagCard(room, button);
+        }
+
+        void OnListMouseMove(MouseEventArgs e)
+        {
+            var button = FindButton(e.OriginalSource);
+            if (button != null && !Equals(button.Tag, "tag") && !Equals(button.Tag, "tagadd")) button = null;
+            if (ReferenceEquals(button, _tagHoverButton)) return;
+            _tagHoverButton = button;
+            if (button != null)
+            {
+                _tagCloseTimer.Stop();
+                _tagOpenTimer.Stop();
+                var hovered = button.DataContext as Room;
+                if (_tagCard == null || _tagCardRoom == null || hovered == null || _tagCardRoom.Lobby != hovered.Lobby)
+                    _tagOpenTimer.Start();
+            }
+            else
+            {
+                _tagOpenTimer.Stop();
+                ArmTagCardClose();
+            }
         }
 
         static Button FindButton(object source)
@@ -664,31 +734,53 @@ namespace Hd2Qd.LobbyBrowser
                     }
                     if (i == 11)
                     {
-                        // V34: Follow while unfollowed, the tag number once followed, a dash when
-                        // the host has no stable id. The click is routed to the page's handler.
+                        // the host's first tag with its palette colour and a +N count of the rest;
+                        // a + chip while untagged; a dash when the host has no stable id
                         xaml += "<Grid Grid.Column='11' Margin='0,0,10,0' VerticalAlignment='Center'>" +
-                                "<Button Tag='follow' Content='{Binding FollowText}' ToolTip='{Binding FollowTip}'" +
-                                " Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}'" +
-                                " Cursor='Hand' FontSize='12' MinHeight='22' Padding='7,0'>" +
+                                "<Button Tag='tag' ToolTip='{Binding TagTip}' Cursor='Hand' HorizontalAlignment='Stretch'>" +
                                 "<Button.Style><Style TargetType='Button'>" +
+                                "<Setter Property='Visibility' Value='Collapsed'/>" +
                                 "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
-                                "<Border x:Name='b' Background='Transparent' BorderBrush='$Grid$' BorderThickness='1' Padding='{TemplateBinding Padding}'>" +
-                                "<ContentPresenter VerticalAlignment='Center' HorizontalAlignment='Center'/>" +
-                                "</Border><ControlTemplate.Triggers>" +
-                                "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Background' Value='$Grid$'/>" +
-                                "<Setter TargetName='b' Property='BorderBrush' Value='$Muted$'/></Trigger>" +
-                                "<Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='$Blue$'/></Trigger>" +
-                                "</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>" +
-                                "<Style.Triggers><DataTrigger Binding='{Binding FollowButton}' Value='False'>" +
-                                "<Setter Property='Visibility' Value='Collapsed'/></DataTrigger></Style.Triggers>" +
-                                "</Style></Button.Style></Button>" +
-                                "<TextBlock Text='{Binding FollowText}' ToolTip='{Binding FollowTip}' FontSize='12' VerticalAlignment='Center'" +
+                                "<Border Background='Transparent'><ContentPresenter/></Border>" +
+                                "</ControlTemplate></Setter.Value></Setter>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding TagShow}' Value='True'>" +
+                                "<Setter Property='Visibility' Value='Visible'/></DataTrigger></Style.Triggers>" +
+                                "</Style></Button.Style>" +
+                                "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>" +
+                                "<Border Grid.Column='0' Background='{Binding TagBrush}' BorderBrush='$TapeInk$' BorderThickness='1'" +
+                                " Padding='5,0' Height='20' HorizontalAlignment='Stretch' VerticalAlignment='Center'>" +
+                                "<TextBlock Text='{Binding TagText}' FontSize='12' Foreground='$TapeInk$' VerticalAlignment='Center'" +
+                                " TextTrimming='CharacterEllipsis'/></Border>" +
+                                "<TextBlock Grid.Column='1' Text='{Binding TagMoreText}' FontSize='11' VerticalAlignment='Center' Margin='3,0,0,0'>" +
+                                "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='$Muted$'/>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
+                                "<Setter Property='Foreground' Value='$TapeInk$'/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>" +
+                                "</Grid></Button>" +
+                                "<Button Tag='tagadd' ToolTip='{Binding TagTip}' Cursor='Hand' HorizontalAlignment='Left'>" +
+                                "<Button.Style><Style TargetType='Button'>" +
+                                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
+                                "<Border Background='Transparent'><ContentPresenter/></Border>" +
+                                "</ControlTemplate></Setter.Value></Setter>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding TagAdd}' Value='True'>" +
+                                "<Setter Property='Visibility' Value='Visible'/></DataTrigger></Style.Triggers>" +
+                                "</Style></Button.Style>" +
+                                "<Border BorderThickness='1' Padding='6,0' Height='20'>" +
+                                "<Border.Style><Style TargetType='Border'><Setter Property='BorderBrush' Value='$Grid$'/>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
+                                "<Setter Property='BorderBrush' Value='$TapeInk$'/></DataTrigger></Style.Triggers></Style></Border.Style>" +
+                                "<TextBlock Text='＋' FontSize='12' VerticalAlignment='Center'>" +
+                                "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='$Muted$'/>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
+                                "<Setter Property='Foreground' Value='$TapeInk$'/></DataTrigger></Style.Triggers></Style></TextBlock.Style>" +
+                                "</TextBlock></Border></Button>" +
+                                "<TextBlock Text='—' ToolTip='{Binding TagTip}' FontSize='12' VerticalAlignment='Center'" +
                                 " Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}'>" +
                                 "<TextBlock.Style><Style TargetType='TextBlock'>" +
-                                "<Setter Property='Visibility' Value='Visible'/>" +
-                                "<Style.Triggers><DataTrigger Binding='{Binding FollowButton}' Value='True'>" +
-                                "<Setter Property='Visibility' Value='Collapsed'/></DataTrigger></Style.Triggers>" +
-                                "</Style></TextBlock.Style></TextBlock></Grid>";
+                                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding TagNone}' Value='True'>" +
+                                "<Setter Property='Visibility' Value='Visible'/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>" +
+                                "</Grid>";
                         continue;
                     }
                     var extra = AlignRight[i] ? " TextAlignment='Right' Margin='0,0,16,0'" : "";
@@ -1128,339 +1220,974 @@ namespace Hd2Qd.LobbyBrowser
             WatchPopup(_openPopup);
         }
 
-        /// <summary>V34: follow tags as a tri-state tick list; the footer opens follows.json.</summary>
-        void PickFollows()
+        /// <summary>The tag filter card: tri-state rows with colour chips, counts in the current
+        /// results, a hover edit button opening the edit/delete panel, and export/import in the footer.</summary>
+        void PickTags()
         {
             CloseFloats();
-            _follows = Follows.Load(_home);
-            DressFollows();
-            var items = Enumerable.Range(0, Follows.TagCount)
-                .Where(i => !string.IsNullOrEmpty(_follows.Tags[i]))
-                .Select(i => new Picker.Item
-                {
-                    Key = i.ToString(CultureInfo.InvariantCulture),
-                    Text = _follows.Tags[i],
-                    Note = Words.F(_lang, "follow_count", _follows.Ids.Values.Count(v => v == i)),
-                    State = _followSel.Contains(i) ? 1 : _followEx.Contains(i) ? 2 : 0,
-                }).ToList();
-            var open = Farm(Words.Get(_lang, "follows_open"), "Ghost");
-            open.Margin = new Thickness(0);
-            open.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Chrome.Name(open, Words.Get(_lang, "follows_open"), "follows_open");
-            open.Click += (s, e) =>
+            var popup = Chrome.Below(_tagButton);
+            var search = new TextBox { Style = Theme.S("Input"), Tag = Words.Get(_lang, "filter_search"), Margin = new Thickness(0, 10, 0, 8) };
+            Chrome.Name(search, Words.Get(_lang, "filter_search"), "tag_search");
+            var head = new DockPanel();
+            var body = new StackPanel { Width = 330 };
+            int CountOf(string id) => _rooms.Count(r => Tags.HostTags(_tags, Tags.Key(r)).Contains(id));
+
+            void Persist()
             {
-                var error = Follows.Open(_home);
+                var error = Tags.Save(_home, _tags);
                 if (error != null) SetStatus(error);
-            };
-            _openPopup = Picker.Show(_followButton, Words.Get(_lang, "follows_btn"), Words.Get(_lang, "filter_search"),
-                Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
-                Words.Get(_lang, "tag_none"), items, () =>
-                {
-                    _followSel.Clear();
-                    _followEx.Clear();
-                    foreach (var item in items)
-                    {
-                        int slot;
-                        if (!int.TryParse(item.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out slot)) continue;
-                        if (item.State == 1) _followSel.Add(slot);
-                        else if (item.State == 2) _followEx.Add(slot);
-                    }
-                    UpdateFilterLabels();
-                    ShowRows();
-                }, triState: true, filterExclude: Words.Get(_lang, "filter_exclude"), footer: open);
-            WatchPopup(_openPopup);
-        }
-
-        /// <summary>V34: pick or create one of nine tag slots for a host, or unfollow it.</summary>
-        void PickFollowTag(Room room, FrameworkElement anchor)
-        {
-            CloseFloats();
-            _follows = Follows.Load(_home);
-            DressFollows();
-            var key = Follows.Key(room);
-            if (key == "") return;
-            var popup = Chrome.Below(anchor);
-            var hostLine = (string.IsNullOrEmpty(room.Host) ? key : room.Host) + " · " + key;
-
-            void Assign(int slot)
-            {
-                _follows.Ids[key] = slot;
-                var error = Follows.Save(_home, _follows);
-                if (error != null) { SetStatus(Words.F(_lang, "preset_failed", error)); return; }
-                popup.IsOpen = false;
-                OnFollowsChanged();
             }
 
-            void ShowSlots()
+            void PruneSelection()
             {
-                var body = new StackPanel();
-                body.Children.Add(Chrome.Title(Words.Get(_lang, "tag_title")));
-                body.Children.Add(new TextBlock
+                _tagSel.RemoveWhere(id => Tags.Find(_tags, id) == null);
+                _tagEx.RemoveWhere(id => Tags.Find(_tags, id) == null);
+            }
+
+            void Changed()
+            {
+                PruneSelection();
+                DressTags();
+                UpdateFilterLabels();
+                ShowRows();
+            }
+
+            void Cycle(string id)
+            {
+                var state = _tagSel.Contains(id) ? 1 : _tagEx.Contains(id) ? 2 : 0;
+                _tagSel.Remove(id);
+                _tagEx.Remove(id);
+                if (state == 0) _tagSel.Add(id);
+                else if (state == 1) _tagEx.Add(id);
+                Changed();
+                ShowList();
+            }
+
+            void SetVisible(int state)
+            {
+                var needle = (search.Text ?? "").Trim();
+                foreach (var tag in _tags.Tags)
                 {
-                    Text = hostLine, FontSize = 12, Foreground = Theme.B("Muted"),
-                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
-                });
-                for (var i = 0; i < Follows.TagCount; i++)
+                    if (needle != "" && tag.Name.IndexOf(needle, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+                    _tagSel.Remove(tag.Id);
+                    _tagEx.Remove(tag.Id);
+                    if (state == 1) _tagSel.Add(tag.Id);
+                    else if (state == 2) _tagEx.Add(tag.Id);
+                }
+                Changed();
+                ShowList();
+            }
+
+            void Export()
+            {
+                var dialog = new SaveFileDialog
                 {
-                    var slot = i;
-                    var name = _follows.Tags[slot] ?? "";
-                    var row = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+                    Title = Words.Get(_lang, "tag_export_title"), FileName = "lobbybrowser-tags.json",
+                    Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                };
+                if (dialog.ShowDialog() != true) return;
+                try
+                {
+                    Files.SaveText(dialog.FileName, Tags.ExportJson(_tags));
+                    SetStatus(Words.F(_lang, "tag_exported", _tags.Tags.Count, _tags.Hosts.Count));
+                }
+                catch (Exception e)
+                {
+                    SetStatus(Words.F(_lang, "tag_export_failed", e.Message));
+                }
+            }
+
+            void Import()
+            {
+                var dialog = new OpenFileDialog
+                {
+                    Title = Words.Get(_lang, "tag_import_title"), Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                };
+                if (dialog.ShowDialog() != true) return;
+                string raw;
+                try { raw = File.ReadAllText(dialog.FileName); }
+                catch (Exception e) { SetStatus(Words.F(_lang, "tag_import_failed", e.Message)); return; }
+                if (!Tags.ReadExport(raw, out var fileLib, out var skipped, out var truncated, out var error))
+                {
+                    SetStatus(Words.F(_lang, "tag_import_failed", error));
+                    return;
+                }
+                ShowImport(fileLib, skipped, truncated);
+            }
+
+            void ShowList()
+            {
+                var list = new StackPanel();
+                void AddAction(string label, Action act)
+                {
+                    var button = Chrome.Action(label, act);
+                    DockPanel.SetDock(button, Dock.Right);
+                    head.Children.Add(button);
+                }
+                head.Children.Clear();
+                AddAction(Words.Get(_lang, "filter_clear"), () => SetVisible(0));
+                AddAction(Words.Get(_lang, "filter_exclude"), () => SetVisible(2));
+                AddAction(Words.Get(_lang, "filter_all"), () => SetVisible(1));
+                head.Children.Add(Chrome.Title(Words.Get(_lang, "tag_pick")));
+                search.Visibility = Visibility.Visible;
+                var needle = (search.Text ?? "").Trim();
+                var shown = 0;
+                foreach (var tag in _tags.Tags)
+                {
+                    if (needle != "" && tag.Name.IndexOf(needle, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+                    shown++;
+                    var id = tag.Id;
+                    var state = _tagSel.Contains(id) ? 1 : _tagEx.Contains(id) ? 2 : 0;
+                    var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var pick = new Button
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var box = new CheckBox
                     {
-                        Style = Theme.S("Ghost"), MinHeight = 32, Padding = new Thickness(8, 0, 8, 0),
-                        HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0),
-                        Content = new TextBlock
-                        {
-                            Text = (slot + 1) + "  " + (name != "" ? name : Words.Get(_lang, "tag_empty")),
-                            FontSize = 12, Foreground = name != "" ? Theme.B("Ink") : Theme.B("Muted"),
-                            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-                        },
-                        ToolTip = name != "" ? Words.Get(_lang, "tag_title") : Words.Get(_lang, "tag_new_prompt"),
+                        Style = Theme.S("TriTick"), IsThreeState = true,
+                        IsChecked = state == 1 ? true : state == 2 ? (bool?)null : false,
+                        Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
                     };
-                    Chrome.Name(pick, name != "" ? name : Words.Get(_lang, "tag_empty"), "follow_slot_" + (slot + 1));
-                    pick.Click += (s, e) => { if (name != "") Assign(slot); else ShowName(slot); };
-                    row.Children.Add(pick);
-                    if (name != "")
+                    Chrome.Name(box, tag.Name, "tag_" + id);
+                    box.Click += (s, e) => Cycle(id);
+                    row.Children.Add(box);
+                    var chip = new Border
                     {
-                        var remove = new Button
-                        {
-                            Content = "✕", Style = Theme.S("Ghost"), MinHeight = 32, Width = 30,
-                            Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), FontSize = 12,
-                            ToolTip = Words.Get(_lang, "tag_delete"),
-                        };
-                        Chrome.Name(remove, Words.Get(_lang, "tag_delete"), "follow_tag_delete_" + (slot + 1));
-                        remove.Click += (s, e) => ShowDelete(slot);
-                        Grid.SetColumn(remove, 1);
-                        row.Children.Add(remove);
-                    }
-                    body.Children.Add(row);
+                        Background = Tags.Brush(tag.Color), BorderBrush = Theme.B("TapeInk"), BorderThickness = new Thickness(1),
+                        Padding = new Thickness(6, 1, 6, 1), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand,
+                        Child = new TextBlock { Text = tag.Name, FontSize = 12, Foreground = Theme.B("TapeInk") },
+                    };
+                    chip.MouseLeftButtonUp += (s, e) => Cycle(id);
+                    Grid.SetColumn(chip, 1);
+                    row.Children.Add(chip);
+                    var note = Chrome.Note(Words.F(_lang, "tag_count", CountOf(id)));
+                    note.Margin = new Thickness(8, 0, 4, 0);
+                    Grid.SetColumn(note, 3);
+                    row.Children.Add(note);
+                    var edit = new Button
+                    {
+                        Content = "✎", Style = Theme.S("Ghost"), MinHeight = 22, Width = 26, Padding = new Thickness(0),
+                        FontSize = 12, Margin = new Thickness(0), Visibility = Visibility.Collapsed, Cursor = Cursors.Hand,
+                        ToolTip = Words.Get(_lang, "tag_edit_title"),
+                    };
+                    Chrome.Name(edit, Words.Get(_lang, "tag_edit_title"), "tag_edit_" + id);
+                    edit.Click += (s, e) => ShowEdit(tag);
+                    Grid.SetColumn(edit, 4);
+                    row.Children.Add(edit);
+                    row.MouseEnter += (s, e) => edit.Visibility = Visibility.Visible;
+                    row.MouseLeave += (s, e) => edit.Visibility = Visibility.Collapsed;
+                    list.Children.Add(new Border { Padding = new Thickness(2, 2, 2, 2), Child = row });
                 }
-                var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-                var close = new Button
+                if (_tags.Tags.Count == 0)
+                    list.Children.Add(new TextBlock
+                    {
+                        Text = Words.Get(_lang, "tag_empty_library"), FontSize = 12, Foreground = Theme.B("Muted"),
+                        TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 8, 2, 8),
+                    });
+                else if (shown == 0)
+                    list.Children.Add(new TextBlock
+                    {
+                        Text = Words.Get(_lang, "filter_empty"), FontSize = 12, Foreground = Theme.B("Muted"),
+                        Margin = new Thickness(2, 8, 2, 8),
+                    });
+                body.Children.Clear();
+                body.Children.Add(head);
+                body.Children.Add(search);
+                body.Children.Add(new ScrollViewer
                 {
-                    Content = Words.Get(_lang, "tag_close"), Style = Theme.S("Ghost"),
-                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
+                    MaxHeight = 340, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = list,
+                });
+                body.Children.Add(new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 10, 0, 0) });
+                var footer = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+                footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+                footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var exportButton = new Button
+                {
+                    Content = Words.Get(_lang, "tag_export"), Style = Theme.S("Ghost"), MinHeight = 32, Padding = new Thickness(0),
+                    Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
                 };
-                Chrome.Name(close, Words.Get(_lang, "tag_close"), "follow_close");
-                close.Click += (s, e) => popup.IsOpen = false;
-                DockPanel.SetDock(close, Dock.Right);
-                footer.Children.Add(close);
-                if (Follows.TagOf(_follows, key) >= 0)
+                Chrome.Name(exportButton, Words.Get(_lang, "tag_export"), "tag_export");
+                exportButton.Click += (s, e) => Export();
+                var importButton = new Button
                 {
-                    var unfollow = new Button
-                    {
-                        Content = Words.Get(_lang, "tag_unfollow"), Style = Theme.S("Ghost"),
-                        MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
-                    };
-                    Chrome.Name(unfollow, Words.Get(_lang, "tag_unfollow"), "follow_unfollow");
-                    unfollow.Click += (s, e) =>
-                    {
-                        _follows.Ids.Remove(key);
-                        var error = Follows.Save(_home, _follows);
-                        if (error != null) { SetStatus(Words.F(_lang, "preset_failed", error)); return; }
-                        popup.IsOpen = false;
-                        OnFollowsChanged();
-                    };
-                    footer.Children.Add(unfollow);
-                }
+                    Content = Words.Get(_lang, "tag_import"), Style = Theme.S("Ghost"), MinHeight = 32, Padding = new Thickness(0),
+                    Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                };
+                Chrome.Name(importButton, Words.Get(_lang, "tag_import"), "tag_import");
+                importButton.Click += (s, e) => Import();
+                Grid.SetColumn(exportButton, 0);
+                Grid.SetColumn(importButton, 2);
+                footer.Children.Add(exportButton);
+                footer.Children.Add(importButton);
                 body.Children.Add(footer);
-                var card = Theme.SolidCard(body, 14);
-                card.Width = 330;
-                popup.Child = card;
+                search.TextChanged -= OnTagSearch;
+                search.TextChanged += OnTagSearch;
             }
 
-            void ShowName(int slot)
+            void OnTagSearch(object s, TextChangedEventArgs e) => ShowList();
+
+            void ShowEdit(Tag tag)
             {
+                var chosen = tag.Color;
+                var swatches = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
                 var input = new TextBox
                 {
-                    Style = Theme.S("Input"), MaxLength = Follows.TagNameMax,
-                    Margin = new Thickness(0, 8, 0, 0), Tag = Words.Get(_lang, "tag_new_prompt"),
+                    Style = Theme.S("Input"), MaxLength = Tags.NameMax, Tag = Words.Get(_lang, "tag_new_prompt"),
+                    Text = tag.Name, Margin = new Thickness(0, 10, 0, 0),
                 };
-                Chrome.Name(input, Words.Get(_lang, "tag_new_prompt"), "follow_tag_name");
+                Chrome.Name(input, Words.Get(_lang, "tag_new_prompt"), "tag_edit_name");
+                var error = new TextBlock
+                {
+                    FontSize = 12, Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed,
+                };
+                void PaintSwatches()
+                {
+                    swatches.Children.Clear();
+                    foreach (var color in Tags.Palette)
+                    {
+                        var c = color;
+                        var swatch = new Border
+                        {
+                            Width = 26, Height = 26, Background = Tags.Brush(c), Margin = new Thickness(0, 0, 6, 0),
+                            BorderThickness = new Thickness(2), Cursor = Cursors.Hand,
+                            BorderBrush = chosen == c ? Theme.B("Ink") : Theme.B("Grid"),
+                        };
+                        Chrome.Name(swatch, c, "tag_color_" + c);
+                        swatch.MouseLeftButtonUp += (s, e) => { chosen = c; PaintSwatches(); };
+                        swatches.Children.Add(swatch);
+                    }
+                }
+                PaintSwatches();
                 var save = new Button
                 {
                     Content = Words.Get(_lang, "mission_name_save"), Style = Theme.S("Primary"),
                     MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0),
                 };
-                Chrome.Name(save, Words.Get(_lang, "mission_name_save"), "follow_tag_save");
+                Chrome.Name(save, Words.Get(_lang, "mission_name_save"), "tag_edit_save");
                 var cancel = new Button
                 {
                     Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
                     MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
                 };
-                Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "follow_tag_cancel");
+                Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "tag_edit_cancel");
+                cancel.Click += (s, e) => ShowList();
+                var delete = new Button
+                {
+                    Content = Words.Get(_lang, "tag_delete"), Style = Theme.S("Ghost"),
+                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
+                };
+                Chrome.Name(delete, Words.Get(_lang, "tag_delete"), "tag_edit_delete");
+                delete.Click += (s, e) => ShowDelete(tag);
                 void Commit()
                 {
-                    var typed = (input.Text ?? "").Trim();
-                    if (typed.Length > Follows.TagNameMax) typed = typed.Substring(0, Follows.TagNameMax);
-                    if (typed == "") { SetStatus(Words.Get(_lang, "tag_name_empty")); return; }
-                    var oldTag = _follows.Tags[slot];
-                    var oldSlot = Follows.TagOf(_follows, key);
-                    _follows.Tags[slot] = typed;
-                    _follows.Ids[key] = slot;
-                    var error = Follows.Save(_home, _follows);
-                    if (error != null)
-                    {
-                        _follows.Tags[slot] = oldTag;
-                        if (oldSlot >= 0) _follows.Ids[key] = oldSlot; else _follows.Ids.Remove(key);
-                        SetStatus(Words.F(_lang, "preset_failed", error));
-                        return;
-                    }
-                    popup.IsOpen = false;
-                    OnFollowsChanged();
+                    var name = input.Text != null ? input.Text.Trim() : "";
+                    if (!Tags.ValidName(name, out var trimmed)) { error.Text = Words.Get(_lang, "tag_name_empty"); error.Visibility = Visibility.Visible; return; }
+                    var same = Tags.ByName(_tags, trimmed);
+                    if (same != null && same.Id != tag.Id) { error.Text = Words.Get(_lang, "tag_edit_duplicate"); error.Visibility = Visibility.Visible; return; }
+                    if (!Tags.Rename(_tags, tag.Id, trimmed, chosen, out var why)) { error.Text = why; error.Visibility = Visibility.Visible; return; }
+                    Persist();
+                    Changed();
+                    ShowList();
                 }
                 save.Click += (s, e) => Commit();
-                cancel.Click += (s, e) => ShowSlots();
                 input.KeyDown += (s, e) =>
                 {
                     if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
-                    else if (e.Key == Key.Escape) { ShowSlots(); e.Handled = true; }
+                    else if (e.Key == Key.Escape) { ShowList(); e.Handled = true; }
                 };
                 var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
                 DockPanel.SetDock(save, Dock.Right);
                 footer.Children.Add(save);
+                DockPanel.SetDock(cancel, Dock.Right);
                 footer.Children.Add(cancel);
-                var body = new StackPanel
-                {
-                    Children =
-                    {
-                        Chrome.Title(Words.Get(_lang, "tag_new_title")),
-                        new TextBlock
-                        {
-                            Text = hostLine, FontSize = 12, Foreground = Theme.B("Muted"),
-                            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
-                        },
-                        input, footer,
-                    },
-                };
-                var card = Theme.SolidCard(body, 14);
-                card.Width = 330;
-                popup.Child = card;
+                DockPanel.SetDock(delete, Dock.Left);
+                footer.Children.Add(delete);
+                body.Children.Clear();
+                body.Children.Add(Chrome.Title(Words.Get(_lang, "tag_edit_title")));
+                body.Children.Add(input);
+                body.Children.Add(swatches);
+                body.Children.Add(error);
+                body.Children.Add(footer);
                 input.Loaded += (s, e) => input.Focus();
                 input.Focus();
             }
 
-            void ShowDelete(int slot)
+            void ShowDelete(Tag tag)
             {
-                var name = _follows.Tags[slot] ?? "";
+                var hosts = _tags.Hosts.Values.Count(list => list.Contains(tag.Id));
                 var cancel = new Button
                 {
                     Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
                     MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
                 };
-                Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "follow_delete_cancel");
-                cancel.Click += (s, e) => ShowSlots();
-                var delete = new Button
+                Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "tag_delete_cancel");
+                cancel.Click += (s, e) => ShowList();
+                var confirm = new Button
                 {
-                    Content = Words.Get(_lang, "tag_delete"), Style = Theme.S("Ghost"),
-                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0),
+                    Content = Words.Get(_lang, "tag_delete_yes"), Style = Theme.S("Danger"),
+                    MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
                 };
-                Chrome.Name(delete, Words.Get(_lang, "tag_delete"), "follow_delete_confirm");
-                delete.Click += (s, e) =>
+                Chrome.Name(confirm, Words.Get(_lang, "tag_delete_yes"), "tag_delete_confirm");
+                confirm.Click += (s, e) =>
                 {
-                    _follows.Tags[slot] = "";
-                    foreach (var id in _follows.Ids.Where(p => p.Value == slot).Select(p => p.Key).ToList())
-                        _follows.Ids.Remove(id);
-                    _followSel.Remove(slot);
-                    _followEx.Remove(slot);
-                    var error = Follows.Save(_home, _follows);
-                    if (error != null) { SetStatus(Words.F(_lang, "preset_failed", error)); return; }
-                    OnFollowsChanged();
-                    ShowSlots();
+                    Tags.DeleteTag(_tags, tag.Id);
+                    Persist();
+                    Changed();
+                    ShowList();
                 };
                 var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-                DockPanel.SetDock(delete, Dock.Right);
-                footer.Children.Add(delete);
+                DockPanel.SetDock(confirm, Dock.Right);
+                footer.Children.Add(confirm);
+                DockPanel.SetDock(cancel, Dock.Right);
                 footer.Children.Add(cancel);
-                var body = new StackPanel
+                body.Children.Clear();
+                body.Children.Add(Chrome.Title(Words.Get(_lang, "tag_delete")));
+                body.Children.Add(new TextBlock
                 {
-                    Children =
-                    {
-                        Chrome.Title(Words.Get(_lang, "tag_delete_title")),
-                        new TextBlock
-                        {
-                            Text = Words.F(_lang, "tag_delete_confirm", (slot + 1) + ". " + name),
-                            FontSize = 12, Foreground = Theme.B("Muted"),
-                            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
-                        },
-                        footer,
-                    },
-                };
-                var card = Theme.SolidCard(body, 14);
-                card.Width = 330;
-                popup.Child = card;
+                    Text = Words.F(_lang, "tag_delete_confirm", tag.Name, hosts), FontSize = 12, Foreground = Theme.B("Muted"),
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                });
+                body.Children.Add(footer);
             }
 
-            ShowSlots();
+            void ShowImport(TagLibrary fileLib, int skipped, int truncated)
+            {
+                var error = new TextBlock
+                {
+                    FontSize = 12, Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed,
+                };
+                void Finish(string status, int skip, int trunc, TagLibrary result, bool clearFilter)
+                {
+                    _tags = result;
+                    if (clearFilter) { _tagSel.Clear(); _tagEx.Clear(); }
+                    Persist();
+                    Changed();
+                    var notes = "";
+                    if (trunc > 0) notes += " · " + Words.F(_lang, "tag_import_truncated", trunc);
+                    if (skip > 0) notes += " · " + Words.F(_lang, "tag_import_skipped", skip);
+                    SetStatus(status + notes);
+                    ShowList();
+                }
+                var merge = new Button
+                {
+                    Content = Words.Get(_lang, "tag_import_merge"), Style = Theme.S("Primary"),
+                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
+                };
+                Chrome.Name(merge, Words.Get(_lang, "tag_import_merge"), "tag_import_merge");
+                merge.Click += (s, e) =>
+                {
+                    if (!Tags.Merge(_tags, fileLib, out var merged, out var added, out var updated,
+                        out var cut, out var skip, out var why))
+                    {
+                        error.Text = int.TryParse(why, out var total)
+                            ? Words.F(_lang, "tag_import_too_many", total)
+                            : Words.F(_lang, "tag_import_failed", why);
+                        error.Visibility = Visibility.Visible;
+                        return;
+                    }
+                    Finish(Words.F(_lang, "tag_import_merged", added, updated), skip, cut, merged, false);
+                };
+                var replace = new Button
+                {
+                    Content = Words.Get(_lang, "tag_import_replace"), Style = Theme.S("Ghost"),
+                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0),
+                };
+                Chrome.Name(replace, Words.Get(_lang, "tag_import_replace"), "tag_import_replace");
+                replace.Click += (s, e) =>
+                    Finish(Words.F(_lang, "tag_import_replaced", fileLib.Tags.Count, fileLib.Hosts.Count),
+                        skipped, truncated, Tags.Clone(fileLib), true);
+                var cancel = new Button
+                {
+                    Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
+                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
+                };
+                Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "tag_import_cancel");
+                cancel.Click += (s, e) => ShowList();
+                var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+                footer.Children.Add(merge);
+                footer.Children.Add(replace);
+                footer.Children.Add(cancel);
+                body.Children.Clear();
+                body.Children.Add(Chrome.Title(Words.Get(_lang, "tag_import_title")));
+                body.Children.Add(new TextBlock
+                {
+                    Text = Words.F(_lang, "tag_import_summary", fileLib.Tags.Count, fileLib.Hosts.Count, _tags.Tags.Count, _tags.Hosts.Count),
+                    FontSize = 12, Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                });
+                body.Children.Add(error);
+                body.Children.Add(footer);
+            }
+
+            popup.Child = new Border
+            {
+                Background = Theme.B("Ground700"), BorderBrush = Theme.B("Grid"), BorderThickness = new Thickness(1),
+                Padding = new Thickness(12), Child = body,
+            };
+            popup.Opened += (s, e) => { search.Focus(); ShowList(); };
+            ShowList();
             popup.IsOpen = true;
             _openPopup = popup;
             WatchPopup(popup);
         }
 
-        /// <summary>V35: crossplay-enabled hosts — only them, or hide them; off by default.</summary>
-        void PickCross()
+        /// <summary>The host tag card: header (name · host id), ordered tag chips (✕ arms on
+        /// first click, detaches on second; drag to reorder) and the + button opening the add panel.</summary>
+        void OpenTagCard(Room room, FrameworkElement anchor)
         {
-            CloseFloats();
-            var popup = Chrome.Below(_crossButton);
-            var body = new StackPanel { Width = 330 };
-            body.Children.Add(Chrome.Title(Words.Get(_lang, "cross_pick")));
-            body.Children.Add(new TextBlock
+            var key = Tags.Key(room);
+            if (room == null || key == "") return;
+            if (_tagCard != null && _tagCardRoom != null && _tagCardRoom.Lobby == room.Lobby && _tagCard.IsOpen)
             {
-                Text = Words.Get(_lang, "cross_tip"), FontSize = 12, Foreground = Theme.B("Muted"),
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                PaintTagCard();
+                return;
+            }
+            CloseTagCard();
+            _tagCardRoom = room;
+            _tagCardAnchor = anchor;
+            _tagCardAdd = false;
+            var popup = new Popup
+            {
+                PlacementTarget = _list, Placement = PlacementMode.Relative,
+                StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+            };
+            _tagCard = popup;
+            var card = new Border
+            {
+                Background = Theme.Opaque("Ground700"), BorderBrush = Theme.Opaque("Grid"), BorderThickness = new Thickness(1),
+                Padding = new Thickness(14), Width = 330,
+            };
+            popup.Child = card;
+            card.MouseEnter += (s, e) => { _tagCardPointer = true; _tagCloseTimer.Stop(); };
+            card.MouseLeave += (s, e) => { _tagCardPointer = false; ArmTagCardClose(); };
+            card.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Escape) return;
+                e.Handled = true;
+                if (_tagDragCancel != null) { var cancel = _tagDragCancel; _tagDragCancel = null; cancel(); return; }
+                if (_tagCardAdd) { _tagCardAdd = false; PaintTagCard(); }
+                else CloseTagCard();
+            };
+            PaintTagCard();
+            PositionTagCard();
+            popup.IsOpen = true;
+        }
+
+        void PositionTagCard()
+        {
+            if (_tagCard == null || _tagCardAnchor == null) return;
+            try
+            {
+                if (!_tagCardAnchor.IsLoaded) return;
+                var point = _tagCardAnchor.TranslatePoint(new Point(0, _tagCardAnchor.ActualHeight + 4), _list);
+                _tagCard.HorizontalOffset = Math.Max(0, Math.Min(point.X, Math.Max(0, _list.ActualWidth - 334)));
+                _tagCard.VerticalOffset = point.Y;
+            }
+            catch { }
+        }
+
+        void CloseTagCard()
+        {
+            _tagOpenTimer.Stop();
+            _tagCloseTimer.Stop();
+            if (_tagDragCancel != null) { var cancel = _tagDragCancel; _tagDragCancel = null; cancel(); }
+            if (_tagCard != null)
+            {
+                _tagCard.IsOpen = false;
+                _tagCard = null;
+            }
+            _tagCardRoom = null;
+            _tagCardAnchor = null;
+            _tagCardAdd = false;
+            _tagCardPointer = false;
+        }
+
+        void ArmTagCardClose()
+        {
+            if (_tagCard == null) return;
+            _tagCloseTimer.Stop();
+            _tagCloseTimer.Start();
+        }
+
+        bool TagCardRoomVisible() => _tagCardRoom != null && _list.ItemsSource is IEnumerable<Room> rows
+            && rows.Any(r => r.Lobby == _tagCardRoom.Lobby);
+
+        void TagCardSaved()
+        {
+            var error = Tags.Save(_home, _tags);
+            if (error != null) SetStatus(error);
+            OnTagsChanged();
+            if (!TagCardRoomVisible()) { CloseTagCard(); return; }
+            PaintTagCard();
+        }
+
+        static bool InsideElement(DependencyObject source, DependencyObject ancestor)
+        {
+            var current = source;
+            while (current != null)
+            {
+                if (ReferenceEquals(current, ancestor)) return true;
+                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+            return false;
+        }
+
+        void PaintTagCard()
+        {
+            if (_tagCard == null || _tagCardRoom == null) return;
+            var room = _tagCardRoom;
+            var key = Tags.Key(room);
+            if (key == "" || !(_tagCard.Child is Border card)) { CloseTagCard(); return; }
+            var list = Tags.HostTags(_tags, key);
+            var body = new StackPanel();
+            var header = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            header.Inlines.Add(new Run(string.IsNullOrEmpty(room.Host) ? key : room.Host)
+            {
+                FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Theme.B("Ink"),
             });
-            var options = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-            void Choose(string mode)
+            header.Inlines.Add(new Run(" · " + key)
             {
-                _crossMode = mode;
-                popup.IsOpen = false;
-                UpdateFilterLabels();
-                ShowRows();
+                FontSize = 12, FontFamily = Theme.Font("Mono"), Foreground = Theme.B("Muted"),
+            });
+            body.Children.Add(header);
+            body.Children.Add(new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 8, 0, 8) });
+            if (_tagCardAdd)
+            {
+                body.Children.Add(TagAddPanel(key));
+                card.Child = body;
+                return;
             }
-            ToggleButton Option(string mode, string label)
+            var area = new Grid();
+            var wrap = new WrapPanel();
+            var overlay = new Canvas { IsHitTestVisible = false };
+            area.Children.Add(wrap);
+            area.Children.Add(overlay);
+            var chips = new List<Border>();
+            for (var i = 0; i < list.Count; i++)
             {
-                var toggle = new ToggleButton
+                var tag = Tags.Find(_tags, list[i]);
+                if (tag == null) continue;
+                var chip = TagChip(tag, key, list, wrap, area, overlay, chips);
+                chips.Add(chip);
+                wrap.Children.Add(chip);
+            }
+            if (list.Count < Tags.HostMax)
+            {
+                var add = new Border
                 {
-                    Content = label, Style = Theme.S("ToggleChip"), IsChecked = _crossMode == mode,
-                    FontSize = 12, HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(10, 0, 10, 0),
+                    BorderBrush = Theme.B("Grid"), BorderThickness = new Thickness(1), Padding = new Thickness(7, 2, 7, 2),
+                    Margin = new Thickness(0, 0, 4, 4), Cursor = Cursors.Hand, Background = Brushes.Transparent,
+                    Child = new TextBlock { Text = "＋", FontSize = 12, Foreground = Theme.B("Muted") },
                 };
-                Chrome.Name(toggle, label, "cross_" + mode);
-                toggle.Checked += (s, e) => Choose(mode);
-                toggle.Unchecked += (s, e) => { if (_crossMode == mode) Choose(""); };
-                return toggle;
+                Chrome.Name(add, Words.Get(_lang, "tag_add_tip"), "tag_card_add");
+                add.ToolTip = Words.Get(_lang, "tag_add_tip");
+                add.MouseLeftButtonUp += (s, e) => { _tagCardAdd = true; PaintTagCard(); };
+                wrap.Children.Add(add);
             }
-            options.Children.Add(Option("only", Words.Get(_lang, "cross_only")));
-            options.Children.Add(Option("exclude", Words.Get(_lang, "cross_exclude")));
-            body.Children.Add(options);
-            var card = Theme.SolidCard(body, 14);
+            body.Children.Add(area);
+            card.Child = body;
+        }
+
+        Border TagChip(Tag tag, string key, List<string> list, WrapPanel wrap, Grid area, Canvas overlay, List<Border> chips)
+        {
+            var chip = new Border
+            {
+                Background = Tags.Brush(tag.Color), BorderBrush = Theme.B("TapeInk"), BorderThickness = new Thickness(1),
+                Padding = new Thickness(6, 2, 4, 2), Margin = new Thickness(0, 0, 4, 4), Cursor = Cursors.SizeAll,
+            };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new TextBlock
+            {
+                Text = tag.Name, FontSize = 12, Foreground = Theme.B("TapeInk"), VerticalAlignment = VerticalAlignment.Center,
+            });
+            var remove = new TextBlock
+            {
+                Text = "✕", FontSize = 11, Foreground = Theme.B("Muted"), VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4, 0, 1, 0), Visibility = Visibility.Collapsed, Cursor = Cursors.Hand,
+            };
+            Chrome.Name(remove, Words.Get(_lang, "tag_delete"), "tag_detach_" + tag.Id);
+            row.Children.Add(remove);
+            chip.Child = row;
+            var armed = false;
+            chip.MouseEnter += (s, e) => remove.Visibility = Visibility.Visible;
+            chip.MouseLeave += (s, e) =>
+            {
+                if (chip.IsMouseCaptured) return;
+                remove.Visibility = Visibility.Collapsed;
+                armed = false;
+                remove.Foreground = Theme.B("Muted");
+            };
+            remove.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                if (!armed)
+                {
+                    armed = true;
+                    remove.Foreground = Theme.B("Ink");
+                    return;
+                }
+                armed = false;
+                remove.Foreground = Theme.B("Muted");
+                if (Tags.Detach(_tags, key, tag.Id)) TagCardSaved();
+            };
+            // drag to reorder inside the card: >4px movement, a ghost chip and a 2px Yellow insertion line
+            Point start = default;
+            Border ghost = null;
+            Border line = null;
+            var dragging = false;
+            var target = 0;
+            void Cleanup()
+            {
+                if (ghost != null) { overlay.Children.Remove(ghost); ghost = null; }
+                if (line != null) { overlay.Children.Remove(line); line = null; }
+                chip.Opacity = 1;
+                dragging = false;
+                _tagDragCancel = null;
+                if (chip.IsMouseCaptured) chip.ReleaseMouseCapture();
+            }
+            chip.MouseLeftButtonDown += (s, e) =>
+            {
+                if (InsideElement(e.OriginalSource as DependencyObject, remove)) return;
+                start = e.GetPosition(area);
+                target = list.IndexOf(tag.Id);
+            };
+            chip.MouseMove += (s, e) =>
+            {
+                if (e.LeftButton != MouseButtonState.Pressed) return;
+                var point = e.GetPosition(area);
+                if (!dragging)
+                {
+                    if (Math.Abs(point.X - start.X) < 4 && Math.Abs(point.Y - start.Y) < 4) return;
+                    dragging = true;
+                    chip.CaptureMouse();
+                    ghost = new Border
+                    {
+                        Background = Tags.Brush(tag.Color), BorderBrush = Theme.B("TapeInk"), BorderThickness = new Thickness(1),
+                        Opacity = 0.65, Padding = new Thickness(6, 2, 6, 2), IsHitTestVisible = false,
+                        Child = new TextBlock { Text = tag.Name, FontSize = 12, Foreground = Theme.B("TapeInk") },
+                    };
+                    overlay.Children.Add(ghost);
+                    line = new Border { Width = 2, Background = Theme.B("Yellow"), IsHitTestVisible = false };
+                    overlay.Children.Add(line);
+                    chip.Opacity = 0.35;
+                    _tagDragCancel = Cleanup;
+                }
+                Canvas.SetLeft(ghost, point.X - 20);
+                Canvas.SetTop(ghost, point.Y - 12);
+                // where the chip would land among the other chips (row-major)
+                var from = list.IndexOf(tag.Id);
+                var before = 0;
+                Border beforeChip = null;
+                foreach (var other in chips)
+                {
+                    if (ReferenceEquals(other, chip)) continue;
+                    var topLeft = other.TranslatePoint(new Point(0, 0), area);
+                    var center = new Point(topLeft.X + other.ActualWidth / 2, topLeft.Y + other.ActualHeight / 2);
+                    var isBefore = point.Y < topLeft.Y + other.ActualHeight / 2 && (point.Y < topLeft.Y || point.X < center.X)
+                        || point.Y < topLeft.Y;
+                    if (isBefore) break;
+                    before++;
+                    beforeChip = other;
+                }
+                var remaining = list.Count - 1;
+                target = Math.Max(0, Math.Min(before, remaining));
+                double lx = 0, ly = 0, lh = chip.ActualHeight;
+                var others = chips.Where(c => !ReferenceEquals(c, chip)).ToList();
+                if (target < others.Count)
+                {
+                    var edge = others[target].TranslatePoint(new Point(0, 0), area);
+                    lx = edge.X - 2; ly = edge.Y;
+                }
+                else if (others.Count > 0)
+                {
+                    var last = others[others.Count - 1];
+                    var edge = last.TranslatePoint(new Point(last.ActualWidth, 0), area);
+                    lx = edge.X + 1; ly = edge.Y;
+                }
+                Canvas.SetLeft(line, lx);
+                Canvas.SetTop(line, ly);
+                line.Height = lh;
+            };
+            chip.MouseLeftButtonUp += (s, e) =>
+            {
+                if (!dragging) return;
+                var from = list.IndexOf(tag.Id);
+                Cleanup();
+                if (from < 0 || target == from) return;
+                if (Tags.Move(_tags, key, from, Math.Min(target, list.Count - 1))) TagCardSaved();
+            };
+            chip.LostMouseCapture += (s, e) => { if (dragging) Cleanup(); };
+            return chip;
+        }
+
+        FrameworkElement TagAddPanel(string key)
+        {
+            var list = Tags.HostTags(_tags, key);
+            var panel = new StackPanel();
+            var input = new TextBox { Style = Theme.S("Input"), Tag = Words.Get(_lang, "tag_add_search"), Margin = new Thickness(0, 0, 0, 8) };
+            Chrome.Name(input, Words.Get(_lang, "tag_add_search"), "tag_add_search");
+            panel.Children.Add(input);
+            var candidates = new StackPanel();
+            panel.Children.Add(new ScrollViewer
+            {
+                MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = candidates,
+            });
+            var chosen = Tags.DefaultColor(_tags);
+            var swatches = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            var createRow = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+            var createLabel = new TextBlock { FontSize = 12, Foreground = Theme.B("Ink"), VerticalAlignment = VerticalAlignment.Center };
+            var full = new TextBlock
+            {
+                Text = Words.Get(_lang, "tag_add_full"), FontSize = 12, Foreground = Theme.B("Muted"),
+                Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed,
+            };
+            void AddExisting(string tagId)
+            {
+                if (!Tags.Attach(_tags, key, tagId, out _)) return;
+                _tagCardAdd = false;
+                TagCardSaved();
+            }
+            void PaintSwatches()
+            {
+                swatches.Children.Clear();
+                foreach (var color in Tags.Palette)
+                {
+                    var c = color;
+                    var swatch = new Border
+                    {
+                        Width = 22, Height = 22, Background = Tags.Brush(c), Margin = new Thickness(0, 0, 5, 0),
+                        BorderThickness = new Thickness(2), Cursor = Cursors.Hand,
+                        BorderBrush = chosen == c ? Theme.B("Ink") : Theme.B("Grid"),
+                    };
+                    Chrome.Name(swatch, c, "tag_add_color_" + c);
+                    swatch.MouseLeftButtonUp += (s, e) => { chosen = c; PaintSwatches(); };
+                    swatches.Children.Add(swatch);
+                }
+            }
+            void Create()
+            {
+                var typed = input.Text != null ? input.Text.Trim() : "";
+                if (!Tags.ValidName(typed, out var name)) return;
+                var existing = Tags.ByName(_tags, name);
+                if (existing != null)
+                {
+                    if (!list.Contains(existing.Id)) AddExisting(existing.Id);
+                    return;
+                }
+                var tag = Tags.NewTag(_tags, name, chosen, out _);
+                if (tag == null) return;
+                if (!Tags.Attach(_tags, key, tag.Id, out _)) { Tags.DeleteTag(_tags, tag.Id); return; }
+                _tagCardAdd = false;
+                TagCardSaved();
+            }
+            var createButton = new Button
+            {
+                Content = Words.Get(_lang, "mission_name_save"), Style = Theme.S("Ghost"), MinHeight = 26,
+                Padding = new Thickness(10, 0, 10, 0), FontSize = 12, Margin = new Thickness(8, 0, 0, 0),
+            };
+            Chrome.Name(createButton, Words.Get(_lang, "tag_new_title"), "tag_add_create");
+            createButton.Click += (s, e) => Create();
+            var createHead = new StackPanel { Orientation = Orientation.Horizontal };
+            createHead.Children.Add(createLabel);
+            createHead.Children.Add(createButton);
+            createRow.Children.Add(createHead);
+            createRow.Children.Add(swatches);
+            panel.Children.Add(createRow);
+            panel.Children.Add(full);
+            PaintSwatches();
+
+            void Paint()
+            {
+                candidates.Children.Clear();
+                var needle = (input.Text ?? "").Trim();
+                foreach (var tag in _tags.Tags)
+                {
+                    if (list.Contains(tag.Id)) continue;
+                    if (needle != "" && tag.Name.IndexOf(needle, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+                    var id = tag.Id;
+                    var chip = new Border
+                    {
+                        Background = Tags.Brush(tag.Color), BorderBrush = Theme.B("TapeInk"), BorderThickness = new Thickness(1),
+                        Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 4, 4), Cursor = Cursors.Hand,
+                        Child = new TextBlock { Text = tag.Name, FontSize = 12, Foreground = Theme.B("TapeInk") },
+                    };
+                    chip.MouseLeftButtonUp += (s, e) => AddExisting(id);
+                    candidates.Children.Add(new Border { Padding = new Thickness(0, 2, 0, 0), Child = chip });
+                }
+                var exists = needle != "" && Tags.ByName(_tags, needle) != null;
+                var canCreate = needle != "" && !exists && _tags.Tags.Count < Tags.LibraryMax;
+                createRow.Visibility = canCreate ? Visibility.Visible : Visibility.Collapsed;
+                full.Visibility = _tags.Tags.Count >= Tags.LibraryMax ? Visibility.Visible : Visibility.Collapsed;
+                if (canCreate)
+                {
+                    createLabel.Text = Words.F(_lang, "tag_add_create", needle);
+                    chosen = Tags.DefaultColor(_tags);
+                    PaintSwatches();
+                }
+            }
+            input.TextChanged += (s, e) => Paint();
+            input.KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter) { Create(); e.Handled = true; }
+            };
+            input.Loaded += (s, e) => input.Focus();
+            input.Focus();
+            Paint();
+            return panel;
+        }
+
+        /// <summary>The crossplay button keeps one label and shows its three states by appearance:
+        /// outlined (off), yellow (only crossplay hosts), hazard stripes (exclude them).</summary>
+        void SyncCrossButton()
+        {
+            _crossButton.IsChecked = _crossMode == "only";
+            _crossButton.Tag = _crossMode == "exclude" ? "exclude" : null;
+            var state = _crossMode == "only" ? Words.Get(_lang, "cross_only")
+                : _crossMode == "exclude" ? Words.Get(_lang, "cross_exclude")
+                : Words.Get(_lang, "cross_off");
+            _crossButton.ToolTip = Words.Get(_lang, "cross_tip") + "\n" + Words.F(_lang, "cross_tip_now", state);
+        }
+
+        static Style CrossChipStyle() => Theme.Parse<Style>(
+            "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'" +
+            " xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ToggleButton'>" +
+            "<Setter Property='FontFamily' Value='$Ui$'/>" +
+            "<Setter Property='FontSize' Value='12'/>" +
+            "<Setter Property='FontWeight' Value='SemiBold'/>" +
+            "<Setter Property='Foreground' Value='$Ink$'/>" +
+            "<Setter Property='Cursor' Value='Hand'/>" +
+            "<Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
+            "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ToggleButton'>" +
+            "<Grid>" +
+            "<Border x:Name='b' Background='Transparent' BorderBrush='$Grid$' BorderThickness='1' Padding='8,0' MinHeight='34'/>" +
+            "<Border x:Name='stripes' Visibility='Collapsed' Opacity='0.35' Margin='1'>" +
+            "<Border.Background><LinearGradientBrush MappingMode='Absolute' StartPoint='0,0' EndPoint='10,10' SpreadMethod='Repeat'>" +
+            "<GradientStop Color='$Yellow$' Offset='0'/><GradientStop Color='$Yellow$' Offset='0.5'/>" +
+            "<GradientStop Color='$TapeInk$' Offset='0.5'/><GradientStop Color='$TapeInk$' Offset='1'/>" +
+            "</LinearGradientBrush></Border.Background></Border>" +
+            "<ContentPresenter x:Name='c' VerticalAlignment='Center' HorizontalAlignment='Center' Margin='8,0'/>" +
+            "</Grid>" +
+            "<ControlTemplate.Triggers>" +
+            "<Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='$Blue$'/></Trigger>" +
+            "<Trigger Property='Tag' Value='exclude'><Setter TargetName='stripes' Property='Visibility' Value='Visible'/>" +
+            "<Setter TargetName='c' Property='Opacity' Value='0.6'/></Trigger>" +
+            "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Background' Value='$Grid$'/>" +
+            "<Setter TargetName='c' Property='Opacity' Value='1'/></Trigger>" +
+            "<Trigger Property='IsChecked' Value='True'><Setter TargetName='b' Property='Background' Value='$Yellow$'/>" +
+            "<Setter TargetName='b' Property='BorderBrush' Value='$Yellow$'/>" +
+            "<Setter Property='Foreground' Value='$TapeInk$'/></Trigger>" +
+            "</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>");
+
+        void ShowMigrationPrompt()
+        {
+            if (_closed) return;
+            if (!Tags.LegacyStats(_home, out var hosts, out var slots)) return;
+            CloseFloats();
+            var popup = new Popup
+            {
+                PlacementTarget = Root, Placement = PlacementMode.Center, StaysOpen = false,
+                AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
+            };
+            var migrate = new Button
+            {
+                Content = Words.Get(_lang, "tag_migrate_go"), Style = Theme.S("Primary"),
+                MinHeight = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0),
+            };
+            Chrome.Name(migrate, Words.Get(_lang, "tag_migrate_go"), "tag_migrate_go");
+            var later = new Button
+            {
+                Content = Words.Get(_lang, "tag_migrate_later"), Style = Theme.S("Ghost"),
+                MinHeight = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
+            };
+            Chrome.Name(later, Words.Get(_lang, "tag_migrate_later"), "tag_migrate_later");
+            later.Click += (s, e) => popup.IsOpen = false;
+            migrate.Click += (s, e) =>
+            {
+                popup.IsOpen = false;
+                MigrateFollowsNow();
+            };
+            var footer = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 12, 0, 0), Children = { migrate, later },
+            };
+            var body = new StackPanel
+            {
+                Children =
+                {
+                    Chrome.Title(Words.Get(_lang, "tag_migrate_title")),
+                    new TextBlock
+                    {
+                        Text = Words.F(_lang, "tag_migrate_body", hosts, slots), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                    },
+                    footer,
+                },
+            };
+            var card = Theme.SolidCard(body, 16);
+            card.Width = 380;
             popup.Child = card;
             popup.IsOpen = true;
             _openPopup = popup;
             WatchPopup(popup);
         }
 
-        void DressFollows()
+        void MigrateFollowsNow()
+        {
+            var lib = Tags.MigrateLegacy(_home, out _, out var slotNames, out var tagCount, out var hostCount, out var error);
+            if (error != null) { SetStatus(Words.F(_lang, "tag_migrate_failed", error)); return; }
+            var saveError = Tags.Save(_home, lib);
+            if (saveError != null) { SetStatus(Words.F(_lang, "tag_migrate_failed", saveError)); return; }
+            _tags = lib;
+            // old preset follow slots and mission hashes are converted while the slot names are in hand
+            var presets = Presets.Load(_home);
+            Presets.ResolveAll(presets, _tags, slotNames, _lang, _rooms);
+            if (presets.Count > 0 || File.Exists(Presets.PathOf(_home)))
+            {
+                var presetError = Presets.Save(_home, presets);
+                if (presetError != null) { SetStatus(Words.F(_lang, "tag_migrate_failed", presetError)); return; }
+            }
+            var deleteError = Tags.DeleteLegacy(_home);
+            OnTagsChanged();
+            if (deleteError != null) { SetStatus(Words.F(_lang, "tag_migrate_delete_failed", deleteError)); return; }
+            SetStatus(Words.F(_lang, "tag_migrated", tagCount, hostCount));
+        }
+
+        void DressTags()
         {
             foreach (var room in _rooms)
             {
-                var key = Follows.Key(room);
+                var key = Tags.Key(room);
                 if (key == "")
                 {
-                    room.SetFollow("—", false, null);
+                    room.SetTag("", "", null, Words.Get(_lang, "tag_no_id"), false, false, true);
                     continue;
                 }
-                var slot = Follows.TagOf(_follows, key);
-                if (slot >= 0) room.SetFollow((slot + 1).ToString(CultureInfo.InvariantCulture), true, _follows.Tags[slot]);
-                else room.SetFollow(Words.Get(_lang, "follow"), true, null);
+                var list = Tags.HostTags(_tags, key);
+                var first = list.Count > 0 ? Tags.Find(_tags, list[0]) : null;
+                if (first != null)
+                {
+                    var more = list.Count > 1 ? "+" + (list.Count - 1).ToString(CultureInfo.InvariantCulture) : "";
+                    room.SetTag(first.Name, more, Tags.Brush(first.Color), null, true, false, false);
+                }
+                else
+                {
+                    room.SetTag("", "", null, Words.Get(_lang, "tag_add_tip"), false, true, false);
+                }
             }
         }
 
-        void OnFollowsChanged()
+        void OnTagsChanged()
         {
-            DressFollows();
+            DressTags();
             UpdateFilterLabels();
             ShowRows();
         }
@@ -1471,6 +2198,7 @@ namespace Hd2Qd.LobbyBrowser
         {
             if (_openPopup != null) { _openPopup.IsOpen = false; _openPopup = null; }
             if (_openMenu != null) { _openMenu.IsOpen = false; _openMenu = null; }
+            CloseTagCard();
         }
 
         void WatchPopup(Popup popup)
@@ -1569,13 +2297,13 @@ namespace Hd2Qd.LobbyBrowser
                 SetStatus(Words.Get(_lang, "mission_none"));
                 return;
             }
-            var groups = _rooms.GroupBy(r => r.MissionHash ?? "").OrderByDescending(g => g.Count()).ToList();
+            var groups = _rooms.GroupBy(MissionFilterName).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCulture).ToList();
             var items = groups.Select(g => new Picker.Item
             {
                 Key = g.Key,
-                Text = string.IsNullOrEmpty(g.First().Mission) ? Words.Get(_lang, "unknown_mission") : g.First().Mission,
+                Text = g.Key,
                 Note = Words.F(_lang, "mission_count", g.Count()),
-                State = _missions.Contains(g.Key) ? 1 : _missionEx.Contains(g.Key) ? 2 : 0,
+                On = _missions.Contains(g.Key),
             }).ToList();
             FrameworkElement footer = null;
             var unnamed = UnknownMissions().Count();
@@ -1590,21 +2318,19 @@ namespace Hd2Qd.LobbyBrowser
                 footer = name;
             }
             _openPopup = Picker.Show(_missionButton, Words.Get(_lang, "mission_pick"), Words.Get(_lang, "filter_search"),
-                Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
+                Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), null,
                 Words.Get(_lang, "filter_empty"), items, () =>
                 {
                     _missions.Clear();
-                    _missionEx.Clear();
-                    foreach (var item in items)
-                    {
-                        if (item.State == 1) _missions.Add(item.Key);
-                        else if (item.State == 2) _missionEx.Add(item.Key);
-                    }
+                    foreach (var item in items.Where(i => i.On)) _missions.Add(item.Key);
                     UpdateFilterLabels();
                     ShowRows();
-                }, triState: true, filterExclude: Words.Get(_lang, "filter_exclude"), footer: footer);
+                }, footer: footer);
             WatchPopup(_openPopup);
         }
+
+        string MissionFilterName(Room room) =>
+            string.IsNullOrEmpty(room.Mission) ? Words.Get(_lang, "unknown_mission") : room.Mission;
 
         /// <summary>V32: a mission the tables do not know gets its name from the player — asked
         /// for directly when there is one, picked from a card when there are several.</summary>
@@ -1738,6 +2464,30 @@ namespace Hd2Qd.LobbyBrowser
             .Where(r => r.Session && string.IsNullOrEmpty(r.Mission) && !string.IsNullOrEmpty(r.MissionHash))
             .GroupBy(r => r.MissionHash).OrderByDescending(g => g.Count());
 
+        /// <summary>Old presets store follow slots and mission hashes; resolve them once against
+        /// the current tag library and language, using the legacy follows.json slot names.</summary>
+        void ResolvePresets(List<Preset> presets) =>
+            Presets.ResolveAll(presets, _tags, LegacySlotNames(), _lang, _rooms);
+
+        string[] LegacySlotNames()
+        {
+            try
+            {
+                var path = Tags.LegacyPathOf(_home);
+                if (!File.Exists(path)) return null;
+                var parsed = new System.Web.Script.Serialization.JavaScriptSerializer()
+                    .Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+                if (parsed == null || !parsed.TryGetValue("tags", out var tags) || !(tags is System.Collections.IList list)) return null;
+                var names = new string[Math.Min(9, list.Count)];
+                for (var i = 0; i < names.Length; i++) names[i] = list[i] != null ? Convert.ToString(list[i]) : "";
+                return names;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         /// <summary>The presets: the filters in hand saved under a name, and put back with one
         /// click. Each name has its own line, with Load and Delete beside it — a list that grows
         /// costs one line a preset, not two (the user, 2026-11-25).</summary>
@@ -1748,6 +2498,7 @@ namespace Hd2Qd.LobbyBrowser
             void Paint()
             {
                 var presets = Presets.Load(_home);
+                ResolvePresets(presets);
                 popup.Child = PresetView.Card(presets, _lang,
                     name =>
                     {
@@ -1826,10 +2577,9 @@ namespace Hd2Qd.LobbyBrowser
             HideNoSession = _hideNoSession.IsChecked == true,
             HideFull = _hideFull.IsChecked == true,
             SosOnly = _sosOnly.IsChecked == true,
-            Missions = _missions.ToList(),
-            MissionExcludes = _missionEx.ToList(),
-            FollowTags = _followSel.ToList(),
-            FollowTagExcludes = _followEx.ToList(),
+            MissionNames = _missions.ToList(),
+            TagIncludes = _tagSel.ToList(),
+            TagExcludes = _tagEx.ToList(),
             Cross = _crossMode,
             Sort = (int)_sort,
             SortDesc = _sortDesc,
@@ -1862,13 +2612,11 @@ namespace Hd2Qd.LobbyBrowser
             _hideFull.IsChecked = preset.HideFull;
             _sosOnly.IsChecked = preset.SosOnly;
             _missions.Clear();
-            foreach (var hash in preset.Missions) _missions.Add(hash);
-            _missionEx.Clear();
-            foreach (var hash in preset.MissionExcludes) _missionEx.Add(hash);
-            _followSel.Clear();
-            foreach (var slot in preset.FollowTags) _followSel.Add(slot);
-            _followEx.Clear();
-            foreach (var slot in preset.FollowTagExcludes) _followEx.Add(slot);
+            foreach (var name in preset.MissionNames) _missions.Add(name);
+            _tagSel.Clear();
+            foreach (var id in preset.TagIncludes) _tagSel.Add(id);
+            _tagEx.Clear();
+            foreach (var id in preset.TagExcludes) _tagEx.Add(id);
             _crossMode = preset.Cross == "only" || preset.Cross == "exclude" ? preset.Cross : "";
             _sort = (Sort)preset.Sort;
             _sortDesc = preset.SortDesc;
@@ -1900,9 +2648,9 @@ namespace Hd2Qd.LobbyBrowser
                 : Words.F(_lang, "filter_front_n", _fronts.Count);
             _scanRangeButton.Content = Words.Get(_lang, "scan_range") + " " + _scanTotal.ToString(CultureInfo.InvariantCulture)
                 + (_variantExtra > 0 ? Words.F(_lang, "scan_variant_n", _variantExtra) : "");
-            _missionButton.Content = _missions.Count == 0 && _missionEx.Count == 0
+            _missionButton.Content = _missions.Count == 0
                 ? Words.Get(_lang, "filter_mission_all")
-                : Words.F(_lang, "filter_mission_tri_n", _missions.Count, _missionEx.Count);
+                : Words.F(_lang, "filter_mission_n", _missions.Count);
             _mapButton.Content = _mapSel.Count == 0 && _mapEx.Count == 0
                 ? Words.Get(_lang, "filter_map_all")
                 : Words.F(_lang, "filter_map_tri_n", _mapSel.Count, _mapEx.Count);
@@ -1912,12 +2660,10 @@ namespace Hd2Qd.LobbyBrowser
             _regionButton.Content = _regions.Count == 0
                 ? Words.Get(_lang, "filter_region_all")
                 : Words.F(_lang, "filter_region_n", _regions.Count);
-            _followButton.Content = _followSel.Count == 0 && _followEx.Count == 0
-                ? Words.Get(_lang, "filter_follow_all")
-                : Words.F(_lang, "filter_follow_tri_n", _followSel.Count, _followEx.Count);
-            _crossButton.Content = _crossMode == "only" ? Words.Get(_lang, "filter_cross_only")
-                : _crossMode == "exclude" ? Words.Get(_lang, "filter_cross_exclude")
-                : Words.Get(_lang, "filter_cross_all");
+            _tagButton.Content = _tagSel.Count == 0 && _tagEx.Count == 0
+                ? Words.Get(_lang, "filter_tag_all")
+                : Words.F(_lang, "filter_tag_tri_n", _tagSel.Count, _tagEx.Count);
+            SyncCrossButton();
             _difficulty.Content = _difficulties.Count == 0
                 ? Words.Get(_lang, "diff_any")
                 : Words.F(_lang, "filter_difficulty_n", _difficulties.Count);
@@ -1970,8 +2716,8 @@ namespace Hd2Qd.LobbyBrowser
         }
         internal static bool MatchesFront(HashSet<string> fronts, Room room) =>
             AllFronts(fronts) || (room.Front != null && fronts.Contains(room.Front));
-        bool MatchesMission(Room room) => TriMatch(new[] { room.MissionHash ?? "" }, _missions, _missionEx);
-        bool MatchesFollow(Room room) => Follows.Matches(_follows, room, _followSel, _followEx);
+        bool MatchesMission(Room room) => _missions.Count == 0 || _missions.Contains(MissionFilterName(room));
+        bool MatchesTags(Room room) => Tags.Matches(_tags, room, _tagSel, _tagEx);
         bool MatchesCross(Room room) => _crossMode == ""
             || (_crossMode == "only" ? room.Crossplay == "0" : room.Crossplay != "0");
         internal static bool TriMatch<T>(IEnumerable<T> values, HashSet<T> include, HashSet<T> exclude)
@@ -1999,7 +2745,7 @@ namespace Hd2Qd.LobbyBrowser
         /// pinned — also what the random join draws from.</summary>
         List<Room> FilteredRooms() =>
             _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)
-                && MatchesFollow(r) && MatchesCross(r)
+                && MatchesTags(r) && MatchesCross(r)
                 && r.MatchesToggles(_publicOnly.IsChecked == true, _hideNoSession.IsChecked == true,
                     _hideFull.IsChecked == true, _sosOnly.IsChecked == true)).ToList();
 
@@ -2342,7 +3088,7 @@ namespace Hd2Qd.LobbyBrowser
                         }
                         var selected = (_list.SelectedItem as Room)?.Lobby;
                         MergeRooms(_rooms, batch);
-                        DressFollows();
+                        DressTags();
                         // a batch carries the joined lobby too; keep the pinned room current
                         if (!string.IsNullOrEmpty(selfLobby))
                         {
@@ -2428,9 +3174,7 @@ namespace Hd2Qd.LobbyBrowser
                 var mine = _rooms.FirstOrDefault(r => r.Lobby.ToString(CultureInfo.InvariantCulture) == _selfLobby);
                 if (mine != null) _selfRoom = mine;
             }
-            _missions.RemoveWhere(hash => _rooms.All(r => (r.MissionHash ?? "") != hash));
-            _missionEx.RemoveWhere(hash => _rooms.All(r => (r.MissionHash ?? "") != hash));
-            DressFollows();
+            DressTags();
             UpdateFilterLabels();
             ShowRows(false);
             MeasurePings(lang);

@@ -79,7 +79,7 @@ namespace Hd2Qd.LobbyBrowser
         internal static Popup Show(FrameworkElement anchor, string title, string hint,
             string clear, string all, string invert, string empty, List<Item> items, Action changed,
             bool grouped = false, string exclusiveKey = null, bool triState = false, string filterExclude = null,
-            FrameworkElement footer = null)
+            FrameworkElement footer = null, bool allowInvert = true)
         {
             var popup = Chrome.Below(anchor);
             var list = new StackPanel();
@@ -260,7 +260,7 @@ namespace Hd2Qd.LobbyBrowser
             else
             {
                 AddAction(clear, () => { foreach (var item in items) item.On = false; });
-                AddAction(invert, () => ChooseAll(items, (search.Text ?? "").Trim(), false, exclusiveKey));
+                if (allowInvert) AddAction(invert, () => ChooseAll(items, (search.Text ?? "").Trim(), false, exclusiveKey));
                 AddAction(all, () => ChooseAll(items, (search.Text ?? "").Trim(), true, exclusiveKey));
             }
             head.Children.Add(Chrome.Title(title));

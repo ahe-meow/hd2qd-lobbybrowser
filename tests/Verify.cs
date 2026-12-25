@@ -116,24 +116,23 @@ namespace Hd2Qd.Verify
                 var one = Activator.CreateInstance(type, true);
                 type.GetField("Name", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(one, "深夜刷样本");
                 ((System.Collections.IList)type.GetField("Planets", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(one)).Add(92);
-                ((System.Collections.IList)type.GetField("Missions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(one)).Add("1bc57256");
+                ((System.Collections.IList)type.GetField("MissionNames", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(one)).Add("传播民主");
                 ((System.Collections.IList)type.GetField("Regions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(one)).Add("AS");
                 ((System.Collections.IList)type.GetField("Regions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(one)).Add("EU");
                 type.GetField("Difficulty", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(one, 7);
                 type.GetField("SortDesc", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(one, true);
                 var mapExField = type.GetField("MapExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
                 var varExField = type.GetField("VarExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
-                var missionExField = type.GetField("MissionExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
-                var followTagsField = type.GetField("FollowTags", BindingFlags.NonPublic | BindingFlags.Instance);
-                var followExField = type.GetField("FollowTagExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var tagIncField = type.GetField("TagIncludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var tagExField = type.GetField("TagExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
+                var missionNamesField = type.GetField("MissionNames", BindingFlags.NonPublic | BindingFlags.Instance);
                 var crossField = type.GetField("Cross", BindingFlags.NonPublic | BindingFlags.Instance);
                 var randMinField = type.GetField("RandMin", BindingFlags.NonPublic | BindingFlags.Instance);
                 var randMaxField = type.GetField("RandMax", BindingFlags.NonPublic | BindingFlags.Instance);
                 if (mapExField != null) ((System.Collections.IList)mapExField.GetValue(one)).Add(3);
                 if (varExField != null) ((System.Collections.IList)varExField.GetValue(one)).Add("jet");
-                if (missionExField != null) ((System.Collections.IList)missionExField.GetValue(one)).Add("deadbeef");
-                if (followTagsField != null) ((System.Collections.IList)followTagsField.GetValue(one)).Add(2);
-                if (followExField != null) ((System.Collections.IList)followExField.GetValue(one)).Add(5);
+                if (tagIncField != null) ((System.Collections.IList)tagIncField.GetValue(one)).Add("a1b2c3d4");
+                if (tagExField != null) ((System.Collections.IList)tagExField.GetValue(one)).Add("e5f6a7b8");
                 crossField?.SetValue(one, "only");
                 randMinField?.SetValue(one, 5);
                 randMaxField?.SetValue(one, 30);
@@ -163,16 +162,16 @@ namespace Hd2Qd.Verify
                 // V33: the random join's age range is part of a preset; an older file gets 1/15
                 var randMin = first != null && randMinField != null ? (int)randMinField.GetValue(first) : -1;
                 var randMax = first != null && randMaxField != null ? (int)randMaxField.GetValue(first) : -1;
-                var savedMissionEx = first != null && missionExField != null
-                    ? ((System.Collections.IList)missionExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
-                var savedFollowTags = first != null && followTagsField != null
-                    ? ((System.Collections.IList)followTagsField.GetValue(first)).Cast<object>().ToArray() : new object[0];
-                var savedFollowEx = first != null && followExField != null
-                    ? ((System.Collections.IList)followExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var savedMissionNames = first != null && missionNamesField != null
+                    ? ((System.Collections.IList)missionNamesField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var savedTagInc = first != null && tagIncField != null
+                    ? ((System.Collections.IList)tagIncField.GetValue(first)).Cast<object>().ToArray() : new object[0];
+                var savedTagEx = first != null && tagExField != null
+                    ? ((System.Collections.IList)tagExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
                 var savedCross = first != null && crossField != null ? (string)crossField.GetValue(first) : null;
-                var v35Preset = savedMissionEx.SequenceEqual(new object[] { "deadbeef" })
-                    && savedFollowTags.SequenceEqual(new object[] { 2 })
-                    && savedFollowEx.SequenceEqual(new object[] { 5 })
+                var v35Preset = savedMissionNames.SequenceEqual(new object[] { "传播民主" })
+                    && savedTagInc.SequenceEqual(new object[] { "a1b2c3d4" })
+                    && savedTagEx.SequenceEqual(new object[] { "e5f6a7b8" })
                     && savedCross == "only";
                 var fromJson = type.GetMethod("FromJson", BindingFlags.NonPublic | BindingFlags.Static);
                 var legacy = fromJson?.Invoke(null, new object[] { new Dictionary<string, object> { ["name"] = "old" } });
@@ -564,81 +563,25 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>V34/V35: follows round trip and filter rules, the crossplay flag on a room,
-        /// the mission exclude tri-state and the upstream fallback mission name.</summary>
+        /// <summary>Crossplay flag on a room, fallback mission name, the tag column shape and
+        /// new tag UI wiring (the old follow interface is gone).</summary>
         static void CheckV35Features(Assembly asm)
         {
             try
             {
                 var flags = BindingFlags.NonPublic | BindingFlags.Static;
                 var inst = BindingFlags.NonPublic | BindingFlags.Instance;
-                var follows = asm.GetType("Hd2Qd.LobbyBrowser.Follows");
-                var bookType = asm.GetType("Hd2Qd.LobbyBrowser.FollowBook");
                 var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
                 var tables = asm.GetType("Hd2Qd.LobbyBrowser.Tables");
                 var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage");
-                if (follows == null || bookType == null || roomType == null || tables == null || pageType == null)
-                { Check("v34/v35 follows and filters", false, "Follows/FollowBook/Room/Tables/LobbyPage missing"); return; }
-                var home = Path.Combine(Home(), "follows-" + Guid.NewGuid().ToString("N"));
-                var load = follows.GetMethod("Load", flags);
-                var save = follows.GetMethod("Save", flags);
-                var keyOf = follows.GetMethod("Key", flags);
-                var tagOf = follows.GetMethod("TagOf", flags);
-                var matches = follows.GetMethod("Matches", flags);
-                var book = load.Invoke(null, new object[] { home });
-                var tags = (string[])bookType.GetField("Tags", inst).GetValue(book);
-                var ids = (System.Collections.IDictionary)bookType.GetField("Ids", inst).GetValue(book);
-                var empty = tags.Length == 9 && tags.All(t => t == "") && ids.Count == 0;
-                tags[0] = "好友";
-                tags[1] = "常玩";
-                ids["76561198055677224"] = 1;
-                ids["e:ABCDEF1234567890"] = 0;
-                var saveError = (string)save.Invoke(null, new object[] { home, book });
-                var back = load.Invoke(null, new object[] { home });
-                var backTags = (string[])bookType.GetField("Tags", inst).GetValue(back);
-                var backIds = (System.Collections.IDictionary)bookType.GetField("Ids", inst).GetValue(back);
-                var roundTrip = saveError == null && backTags[0] == "好友" && backTags[1] == "常玩"
-                    && Equals(backIds["76561198055677224"], 1) && Equals(backIds["e:ABCDEF1234567890"], 0);
-                object RoomWith(string hostId, string hostEntity, string platform)
-                {
-                    var room = Activator.CreateInstance(roomType, true);
-                    roomType.GetField("HostId", inst).SetValue(room, hostId);
-                    roomType.GetField("HostEntity", inst).SetValue(room, hostEntity);
-                    roomType.GetField("Platform", inst).SetValue(room, platform);
-                    return room;
-                }
-                var steamHost = RoomWith("76561198055677224", "", "steam");
-                var pcCross = RoomWith("", "ABCDEF1234567890", "steam");
-                var psnCross = RoomWith("", "ABCDEF1234567890", "psn");
-                var keysOk = (string)keyOf.Invoke(null, new object[] { steamHost }) == "76561198055677224"
-                    && (string)keyOf.Invoke(null, new object[] { pcCross }) == "e:ABCDEF1234567890"
-                    && (string)keyOf.Invoke(null, new object[] { psnCross }) == "";
-                var tagOk = (int)tagOf.Invoke(null, new object[] { back, "76561198055677224" }) == 1
-                    && (int)tagOf.Invoke(null, new object[] { back, "e:ABCDEF1234567890" }) == 0
-                    && (int)tagOf.Invoke(null, new object[] { back, "nobody" }) == -1;
-                var inc = new HashSet<int> { 1 };
-                var exc0 = new HashSet<int> { 0 };
-                var exc1 = new HashSet<int> { 1 };
-                var none = new HashSet<int>();
-                bool M(object room, HashSet<int> i, HashSet<int> e) => (bool)matches.Invoke(null, new object[] { back, room, i, e });
-                var filterOk = M(steamHost, inc, none) && !M(steamHost, none, exc1) && !M(pcCross, inc, none)
-                    && !M(pcCross, none, exc0) && M(pcCross, none, none) && !M(psnCross, inc, none)
-                    && M(psnCross, none, none) && M(psnCross, none, exc0);
-                var room = RoomWith("", "", "");
+                if (roomType == null || tables == null || pageType == null)
+                { Check("v34/v35 follows and filters", false, "Room/Tables/LobbyPage missing"); return; }
+                var room = Activator.CreateInstance(roomType, true);
                 roomType.GetField("Crossplay", inst).SetValue(room, "0");
                 var json = (Dictionary<string, object>)roomType.GetMethod("ToJson", inst).Invoke(room, null);
                 var parsedRoom = roomType.GetMethod("FromJson", flags).Invoke(null, new object[] { json });
                 var crossOk = Equals(json["crossplay"], "0")
                     && Equals(roomType.GetField("Crossplay", inst).GetValue(parsedRoom), "0");
-                var setFollow = roomType.GetMethod("SetFollow", inst);
-                setFollow.Invoke(steamHost, new object[] { "关注", true, null });
-                var followButton = (bool)roomType.GetProperty("FollowButton").GetValue(steamHost, null)
-                    && (string)roomType.GetProperty("FollowText").GetValue(steamHost, null) == "关注";
-                setFollow.Invoke(steamHost, new object[] { "2", false, "常玩" });
-                var followTag = !(bool)roomType.GetProperty("FollowButton").GetValue(steamHost, null)
-                    && (string)roomType.GetProperty("FollowText").GetValue(steamHost, null) == "2"
-                    && (string)roomType.GetProperty("FollowTip").GetValue(steamHost, null) == "常玩";
-                var followState = followButton && followTag;
                 var mission = tables.GetMethod("Mission", flags);
                 var zh5b = (string)mission.Invoke(null, new object[] { "5b633ea7", "zh-CN" });
                 var en5b = (string)mission.Invoke(null, new object[] { "5b633ea7", "en" });
@@ -649,7 +592,8 @@ namespace Hd2Qd.Verify
                 var numeric = (bool[])pageType.GetField("Numeric", flags).GetValue(null);
                 var sorts = pageType.GetField("SortOf", flags).GetValue(null) as Array;
                 var shapeOk = cols.Length == 13 && heads.Length == 13 && aligned.Length == 13
-                    && numeric.Length == 13 && sorts != null && sorts.Length == 13 && heads[11] == "col_follow";
+                    && numeric.Length == 13 && sorts != null && sorts.Length == 13 && heads[11] == "col_tag"
+                    && Math.Abs(cols[11] - 0.55) < 0.0001;
                 var rowXaml = pageType.GetProperty("Row", flags)?.GetValue(null) as string ?? "";
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
@@ -657,24 +601,36 @@ namespace Hd2Qd.Verify
                 var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
                 var keys = new[]
                 {
-                    "col_follow", "follow", "follows_btn", "follows_open", "tip_follows", "tag_title", "tag_empty",
-                    "tag_new_prompt", "tag_delete_confirm", "tag_unfollow", "tag_none", "filter_follow_all",
-                    "filter_follow_tri_n", "filter_mission_tri_n", "filter_cross_all", "filter_cross_only",
-                    "filter_cross_exclude", "cross_tip", "cross_only", "cross_exclude",
+                    "col_tag", "filter_tag_all", "filter_tag_tri_n", "tip_tags", "tag_pick", "tag_count",
+                    "tag_empty_library", "tag_no_id", "tag_add_tip", "tag_add_search", "tag_add_create", "tag_add_full",
+                    "tag_edit_title", "tag_edit_duplicate", "tag_delete", "tag_delete_confirm", "tag_delete_yes",
+                    "tag_export", "tag_import", "tag_export_title", "tag_import_title", "tag_exported", "tag_export_failed",
+                    "tag_import_summary", "tag_import_merge", "tag_import_replace", "tag_import_merged", "tag_import_replaced",
+                    "tag_import_failed", "tag_import_too_many", "tag_import_truncated", "tag_import_skipped",
+                    "tag_migrate_title", "tag_migrate_body", "tag_migrate_go", "tag_migrate_later", "tag_migrated",
+                    "tag_migrate_failed", "tag_migrate_delete_failed", "filter_cross_all", "cross_off", "cross_tip_now",
+                    "cross_tip", "cross_only", "cross_exclude", "filter_mission_n",
                 };
                 var wordsOk = keys.All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\""));
-                var wired = page.Contains("void PickFollows()") && page.Contains("void PickFollowTag(")
-                    && page.Contains("void PickCross()")
-                    && page.Contains("Follows.Matches(_follows, room, _followSel, _followEx)")
+                var goneKeys = new[]
+                {
+                    "col_follow", "follows_open", "tip_follows", "filter_follow_all", "filter_follow_tri_n",
+                    "filter_mission_tri_n", "filter_cross_only", "filter_cross_exclude", "cross_pick", "tag_unfollow",
+                };
+                var goneOk = goneKeys.All(k => !enText.Contains("\"" + k + "\"") && !zhText.Contains("\"" + k + "\""));
+                var wired = page.Contains("void PickTags()") && page.Contains("void OpenTagCard(")
+                    && page.Contains("void ShowMigrationPrompt()") && page.Contains("void SyncCrossButton()")
+                    && page.Contains("Tags.Matches(_tags, room, _tagSel, _tagEx)")
                     && page.Contains("room.Crossplay == \"0\"")
-                    && page.Contains("_missionEx")
-                    && rowXaml.Contains("{Binding FollowText}") && rowXaml.Contains("{Binding FollowButton}")
-                    && rowXaml.Contains("Tag='follow'");
+                    && !page.Contains("void PickFollows()") && !page.Contains("void PickFollowTag(")
+                    && !page.Contains("void PickCross()") && !page.Contains("Follows.")
+                    && rowXaml.Contains("{Binding TagText}") && rowXaml.Contains("{Binding TagShow}")
+                    && rowXaml.Contains("{Binding TagAdd}") && rowXaml.Contains("Tag='tag'")
+                    && rowXaml.Contains("Tag='tagadd'") && rowXaml.Contains("{Binding TagMoreText}");
                 Check("v34/v35 follows and filters",
-                    empty && roundTrip && keysOk && tagOk && filterOk && crossOk && followState && nameOk && shapeOk && wordsOk && wired,
-                    "empty=" + empty + " roundTrip=" + roundTrip + " keys=" + keysOk + " tag=" + tagOk
-                    + " filter=" + filterOk + " cross=" + crossOk + " follow=" + followState + " name=" + zh5b + "/" + en5b
-                    + " shape=" + shapeOk + " words=" + wordsOk + " wired=" + wired);
+                    crossOk && nameOk && shapeOk && wordsOk && goneOk && wired,
+                    "cross=" + crossOk + " name=" + zh5b + "/" + en5b + " shape=" + shapeOk
+                    + " words=" + wordsOk + " gone=" + goneOk + " wired=" + wired);
             }
             catch (Exception e)
             {
@@ -2657,7 +2613,289 @@ namespace Hd2Qd.Verify
                 "en=" + (en == null ? -1 : en.Length) + " zh=" + (zh == null ? -1 : zh.Length));
         }
 
-        /// <summary>A lowercase e: id written into follows.json by hand loads and matches the
+        /// <summary>The tag system: shared library (30 tags, 6 palette colours, unique names),
+        /// ordered per-host lists (10 max), tri-state filter, export/import merge and overwrite,
+        /// legacy follows.json migration, preset migration and name-based mission filter.</summary>
+        static void CheckTagsSystem(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            var inst = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var tagsType = asm.GetType("Hd2Qd.LobbyBrowser.Tags");
+                var libType = asm.GetType("Hd2Qd.LobbyBrowser.TagLibrary");
+                var tagType = asm.GetType("Hd2Qd.LobbyBrowser.Tag");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage");
+                if (tagsType == null || libType == null || tagType == null || roomType == null || pageType == null)
+                { Check("tag library core", false, "Tags/TagLibrary/Tag/Room/LobbyPage missing"); return; }
+
+                var palette = (string[])tagsType.GetField("Palette", flags).GetValue(null);
+                var defaultColor = tagsType.GetMethod("DefaultColor", flags);
+                var newTag = tagsType.GetMethod("NewTag", flags);
+                var rename = tagsType.GetMethod("Rename", flags);
+                var attach = tagsType.GetMethod("Attach", flags);
+                var detach = tagsType.GetMethod("Detach", flags);
+                var deleteTag = tagsType.GetMethod("DeleteTag", flags);
+                var hostTags = tagsType.GetMethod("HostTags", flags);
+                var matches = tagsType.GetMethod("Matches", flags);
+                var save = tagsType.GetMethod("Save", flags);
+                var load = tagsType.GetMethod("Load", flags);
+                var export = tagsType.GetMethod("ExportJson", flags);
+                var readExport = tagsType.GetMethod("ReadExport", flags);
+                var merge = tagsType.GetMethod("Merge", flags);
+                var hasLegacy = tagsType.GetMethod("HasLegacy", flags);
+                var migrateLegacy = tagsType.GetMethod("MigrateLegacy", flags);
+                if (palette == null || defaultColor == null || newTag == null || rename == null || attach == null
+                    || detach == null || deleteTag == null || hostTags == null || matches == null || save == null
+                    || load == null || export == null || readExport == null || merge == null || hasLegacy == null
+                    || migrateLegacy == null)
+                { Check("tag library core", false, "Tags members missing"); return; }
+
+                var lib = Activator.CreateInstance(libType, true);
+                object Add(object target, string name, string color)
+                {
+                    var args = new object[] { target, name, color, null };
+                    var tag = newTag.Invoke(null, args);
+                    return tag;
+                }
+                var t1 = Add(lib, "好友", "yellow");
+                var t2 = Add(lib, "常玩", "blue");
+                var id1 = (string)tagType.GetField("Id", inst).GetValue(t1);
+                var id2 = (string)tagType.GetField("Id", inst).GetValue(t2);
+                var dup = Add(lib, " 好友 ", "green");
+                var paletteOk = palette.SequenceEqual(new[] { "yellow", "blue", "green", "purple", "orange", "teal" })
+                    && (string)defaultColor.Invoke(null, new object[] { lib }) == "green";
+                var coreOk = id1.Length == 8 && id2.Length == 8 && id1 != id2 && dup == null
+                    && (bool)attach.Invoke(null, new object[] { lib, "76561198055677224", id1, null })
+                    && (bool)attach.Invoke(null, new object[] { lib, "76561198055677224", id2, null })
+                    && (bool)attach.Invoke(null, new object[] { lib, "e:ABCDEF1234567890", id1, null })
+                    && !(bool)attach.Invoke(null, new object[] { lib, "76561198055677224", id1, null })
+                    && !(bool)attach.Invoke(null, new object[] { lib, "bad host", id1, null });
+                // reorder through the host list (first shown, +N)
+                var hostList = (System.Collections.IList)hostTags.Invoke(null, new object[] { lib, "76561198055677224" });
+                hostList.Remove(id1);
+                hostList.Add(id1);
+                var ordered = string.Join(",", hostList.Cast<string>()) == id2 + "," + id1;
+                // rename keeps id; delete detaches from every host
+                var renameOk = (bool)rename.Invoke(null, new object[] { lib, id1, "熟人", "purple", null })
+                    && (string)tagType.GetField("Name", inst).GetValue(t1) == "熟人"
+                    && (string)tagType.GetField("Color", inst).GetValue(t1) == "purple"
+                    && (bool)rename.Invoke(null, new object[] { lib, id1, "常玩", "purple", null }) == false;
+                var removed = (int)deleteTag.Invoke(null, new object[] { lib, id1 });
+                var deletedOk = removed == 2 && ((System.Collections.IList)hostTags.Invoke(null, new object[] { lib, "e:ABCDEF1234567890" })).Count == 0
+                    && ((System.Collections.IList)hostTags.Invoke(null, new object[] { lib, "76561198055677224" })).Count == 1;
+                var capLib = Activator.CreateInstance(libType, true);
+                var capOk = true;
+                for (var i = 0; i < 30; i++) if (Add(capLib, "t" + i, palette[i % 6]) == null) capOk = false;
+                var over = Add(capLib, "t30", "yellow");
+                var hostCapOk = true;
+                for (var i = 0; i < 10; i++)
+                {
+                    var id = (string)tagType.GetField("Id", inst).GetValue(((System.Collections.IList)libType.GetField("Tags", inst).GetValue(capLib))[i]);
+                    if (!(bool)attach.Invoke(null, new object[] { capLib, "76561198000000001", id, null })) hostCapOk = false;
+                }
+                var eleventh = (string)tagType.GetField("Id", inst).GetValue(((System.Collections.IList)libType.GetField("Tags", inst).GetValue(capLib))[10]);
+                hostCapOk = hostCapOk && !(bool)attach.Invoke(null, new object[] { capLib, "76561198000000001", eleventh, null });
+
+                // save/load round trip through tags.json
+                var home = Path.Combine(Home(), "tags-" + Guid.NewGuid().ToString("N"));
+                var saveError = (string)save.Invoke(null, new object[] { home, lib });
+                var back = load.Invoke(null, new object[] { home });
+                var backList = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(back);
+                var backHosts = (System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(back);
+                var fileOk = saveError == null && File.Exists(Path.Combine(home, "lobbybrowser", "tags.json"))
+                    && backList.Count == 1 && backHosts.Count == 1
+                    && (string)tagType.GetField("Name", inst).GetValue(backList[0]) == "常玩";
+
+                // tri-state matching over a host's ordered tags
+                object RoomWith(string hostId, string entity)
+                {
+                    var room = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("HostId", inst).SetValue(room, hostId);
+                    roomType.GetField("HostEntity", inst).SetValue(room, entity);
+                    roomType.GetField("Platform", inst).SetValue(room, "steam");
+                    return room;
+                }
+                var room = RoomWith("76561198055677224", "");
+                bool M(HashSet<string> i, HashSet<string> e) => (bool)matches.Invoke(null, new object[] { lib, room, i, e });
+                var inc = new HashSet<string> { id2 };
+                var exc = new HashSet<string> { id2 };
+                var none = new HashSet<string>();
+                var matchOk = M(none, none) && M(inc, none) && !M(none, exc) && M(inc, new HashSet<string> { "zzzz" });
+
+                // export / read / merge (same name reuses local tag and colour; new tag added; host union)
+                var local2 = Activator.CreateInstance(libType, true);
+                var localFriend = Add(local2, "好友", "green");
+                var localFriendId = (string)tagType.GetField("Id", inst).GetValue(localFriend);
+                var fileJson = "{\"version\":1,\"tags\":[{\"id\":\"a1b2c3d4\",\"name\":\"好友\",\"color\":\"yellow\"},"
+                    + "{\"id\":\"e5f6a7b8\",\"name\":\"新标签\",\"color\":\"teal\"},{\"id\":\"ffffffff\",\"name\":\"怪色\",\"color\":\"nope\"}],"
+                    + "\"hosts\":{\"76561198055677224\":[\"a1b2c3d4\",\"e5f6a7b8\",\"e5f6a7b8\"],\"bad host\":[\"a1b2c3d4\"],"
+                    + "\"76561198055677225\":[\"ffffffff\",\"00000000\"]}}";
+                var readArgs = new object[] { fileJson, null, 0, 0, null };
+                var readOk = (bool)readExport.Invoke(null, readArgs);
+                var fileLib = readArgs[1];
+                var mergeArgs = new object[] { local2, fileLib, null, 0, 0, 0, 0, null };
+                var mergeOk = (bool)merge.Invoke(null, mergeArgs);
+                var merged = mergeArgs[2];
+                var mergedList = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(merged);
+                var mergedHosts = (System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(merged);
+                var mergedIds = mergedList.Cast<object>().ToDictionary(t => (string)tagType.GetField("Name", inst).GetValue(t), t => (string)tagType.GetField("Id", inst).GetValue(t));
+                var friendColor = mergedList.Cast<object>().Where(t => (string)tagType.GetField("Name", inst).GetValue(t) == "好友").Select(t => (string)tagType.GetField("Color", inst).GetValue(t)).FirstOrDefault();
+                var host1 = mergedHosts.Contains("76561198055677224") ? ((System.Collections.IList)mergedHosts["76561198055677224"]).Cast<string>().ToList() : new List<string>();
+                var host2 = mergedHosts.Contains("76561198055677225") ? ((System.Collections.IList)mergedHosts["76561198055677225"]).Cast<string>().ToList() : new List<string>();
+                var mergeRules = readOk && mergeOk && mergedList.Count == 3 && mergedIds["好友"] == localFriendId
+                    && friendColor == "green" && mergedIds.ContainsKey("新标签") && mergedIds["新标签"] == "e5f6a7b8"
+                    && mergedIds.ContainsKey("怪色") && host1.SequenceEqual(new[] { localFriendId, "e5f6a7b8" })
+                    && host2.SequenceEqual(new[] { mergedIds["怪色"] }) && (int)readArgs[2] == 2 && (int)readArgs[3] == 0
+                    && (int)mergeArgs[6] == 2;
+                // merge over 30 refuses; a too-long host list truncates to 10 on read
+                var bigJson = export.Invoke(null, new object[] { capLib }) as string;
+                var fullArgs = new object[] { bigJson, null, 0, 0, null };
+                readExport.Invoke(null, fullArgs);
+                var fullLib = fullArgs[1];
+                var fullTags = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(fullLib);
+                for (var i = 0; i < 30; i++) tagType.GetField("Name", inst).SetValue(fullTags[i], "u" + i);
+                var capLib2 = Activator.CreateInstance(libType, true);
+                Add(capLib2, "extra", "yellow");
+                var overArgs = new object[] { capLib2, fullLib, null, 0, 0, 0, 0, null };
+                var overRefused = !(bool)merge.Invoke(null, overArgs) && overArgs[7] != null;
+                var longHosts = string.Join(",", Enumerable.Range(0, 12).Select(i => "\"h" + i + "\""));
+                var longTags = string.Join(",", Enumerable.Range(0, 12).Select(i => "{\"id\":\"1000000" + i.ToString("x") + "\",\"name\":\"x" + i + "\",\"color\":\"yellow\"}"));
+                var longJson = "{\"version\":1,\"tags\":[" + longTags + "],\"hosts\":{\"76561198055677224\":["
+                    + string.Join(",", Enumerable.Range(0, 12).Select(i => "\"1000000" + i.ToString("x") + "\"")) + "]}}";
+                var longArgs = new object[] { longJson, null, 0, 0, null };
+                var longOk = (bool)readExport.Invoke(null, longArgs) && (int)longArgs[3] == 1
+                    && ((System.Collections.IList)((System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(longArgs[1]))["76561198055677224"]).Count == 10;
+
+                // legacy follows.json migration: duplicate slot names merge, colours follow slot order,
+                // ids get one tag, legacy array format gets 默认
+                var legacyHome = Path.Combine(Home(), "legacy-" + Guid.NewGuid().ToString("N"));
+                var legacyDir = Path.Combine(legacyHome, "lobbybrowser");
+                Directory.CreateDirectory(legacyDir);
+                File.WriteAllText(Path.Combine(legacyDir, "follows.json"),
+                    "{\"tags\":[\"好友\",\"常玩\",\"好友\"],\"ids\":{\"76561198055677224\":2,\"e:abcdef1234567890\":1}}");
+                var legacySeen = (bool)hasLegacy.Invoke(null, new object[] { legacyHome });
+                var legArgs = new object[] { legacyHome, null, null, 0, 0, null };
+                var legacyLib = migrateLegacy.Invoke(null, legArgs);
+                var legTags = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(legacyLib);
+                var legHosts = (System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(legacyLib);
+                var legSlotIds = (Dictionary<int, string>)legArgs[1];
+                var legHost1 = legHosts.Contains("76561198055677224") ? ((System.Collections.IList)legHosts["76561198055677224"]).Cast<string>().ToList() : new List<string>();
+                var legacyOk = legacySeen && legTags.Count == 2 && legSlotIds[0] == legSlotIds[2] && legSlotIds[0] != legSlotIds[1]
+                    && legHost1.SequenceEqual(new[] { legSlotIds[2] }) && ((System.Collections.IList)legHosts["e:ABCDEF1234567890"]).Cast<string>().FirstOrDefault() == legSlotIds[1]
+                    && (int)legArgs[3] == 2 && (int)legArgs[4] == 2;
+                var legacyHome2 = Path.Combine(Home(), "legacy2-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(Path.Combine(legacyHome2, "lobbybrowser"));
+                File.WriteAllText(Path.Combine(legacyHome2, "lobbybrowser", "follows.json"),
+                    "{\"tags\":[\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"],\"ids\":[\"76561198055677224\"]}");
+                var leg2 = migrateLegacy.Invoke(null, new object[] { legacyHome2, null, null, 0, 0, null });
+                var leg2Tags = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(leg2);
+                var legacyListOk = leg2Tags.Count == 1 && (string)tagType.GetField("Name", inst).GetValue(leg2Tags[0]) == "默认";
+
+                // presets: new fields survive save/load, old fields are not written, legacy resolves
+                var presetType = asm.GetType("Hd2Qd.LobbyBrowser.Preset");
+                var presetsType = asm.GetType("Hd2Qd.LobbyBrowser.Presets");
+                var preset = Activator.CreateInstance(presetType, true);
+                ((System.Collections.IList)presetType.GetField("TagIncludes", inst).GetValue(preset)).Add(id2);
+                ((System.Collections.IList)presetType.GetField("MissionNames", inst).GetValue(preset)).Add("疏散高价值目标");
+                var legacyPreset = presetType.GetMethod("FromJson", flags).Invoke(null, new object[]
+                {
+                    new Dictionary<string, object>
+                    {
+                        ["name"] = "old",
+                        ["followTags"] = new List<object> { 0, 1 },
+                        ["followTagExcludes"] = new List<object> { 2 },
+                        ["missions"] = new List<object> { "c17a6e70" },
+                        ["missionExcludes"] = new List<object> { "deadbeef" },
+                    },
+                });
+                var pList = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(presetType));
+                pList.Add(preset);
+                var pHome = Path.Combine(Home(), "presets-tag-" + Guid.NewGuid().ToString("N"));
+                var pSave = (string)presetsType.GetMethod("Save", flags).Invoke(null, new object[] { pHome, pList });
+                var pText = File.ReadAllText(Path.Combine(pHome, "lobbybrowser", "presets.json"));
+                var pBack = (System.Collections.IList)presetsType.GetMethod("Load", flags).Invoke(null, new object[] { pHome });
+                var pFirst = pBack[0];
+                var presetNewOk = pSave == null && pText.Contains("tagIncludes") && pText.Contains("missionNames")
+                    && !pText.Contains("followTags") && !pText.Contains("missionExcludes")
+                    && ((System.Collections.IList)presetType.GetField("TagIncludes", inst).GetValue(pFirst)).Cast<string>().Contains(id2)
+                    && ((System.Collections.IList)presetType.GetField("MissionNames", inst).GetValue(pFirst)).Cast<string>().Contains("疏散高价值目标");
+                var resolve = presetsType.GetMethod("Resolve", flags);
+                var resolveOk = false;
+                if (resolve != null)
+                {
+                    var resolveLib = Activator.CreateInstance(libType, true);
+                    var r1 = (string)tagType.GetField("Id", inst).GetValue(Add(resolveLib, "好友", "yellow"));
+                    var r2 = (string)tagType.GetField("Id", inst).GetValue(Add(resolveLib, "常玩", "blue"));
+                    var slotNames = new[] { "好友", "常玩", "缺" };
+                    var noRooms = Activator.CreateInstance(typeof(List<>).MakeGenericType(roomType));
+                    resolve.Invoke(null, new object[] { legacyPreset, resolveLib, slotNames, "zh-CN", noRooms });
+                    var legacyIncludes = ((System.Collections.IList)presetType.GetField("TagIncludes", inst).GetValue(legacyPreset)).Cast<string>().ToList();
+                    var legacyMissions = ((System.Collections.IList)presetType.GetField("MissionNames", inst).GetValue(legacyPreset)).Cast<string>().ToList();
+                    resolveOk = legacyIncludes.SequenceEqual(new[] { r1, r2 }) && legacyMissions.SequenceEqual(new[] { "传播民主" });
+                }
+
+                // mission filter by display name, no exclude, empty means all
+                var mHome = Path.Combine(Home(), "mission-name-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(mHome);
+                var page = NewLobbyPage(asm, pageType, mHome);
+                var missions = (HashSet<string>)pageType.GetField("_missions", inst).GetValue(page);
+                var matchesMission = pageType.GetMethod("MatchesMission", inst);
+                var m1 = RoomWith("76561198055677224", "");
+                roomType.GetField("Mission", inst).SetValue(m1, "疏散高价值目标");
+                var m2 = RoomWith("76561198055677225", "");
+                roomType.GetField("Mission", inst).SetValue(m2, "传播民主");
+                var m3 = RoomWith("76561198055677226", "");
+                roomType.GetField("Mission", inst).SetValue(m3, "");
+                bool MM(object r) => (bool)matchesMission.Invoke(page, new object[] { r });
+                var emptyAll = MM(m1) && MM(m2) && MM(m3);
+                missions.Add("疏散高价值目标");
+                var namedOk = MM(m1) && !MM(m2) && !MM(m3);
+                var wordsType = asm.GetType("Hd2Qd.LobbyBrowser.Words");
+                var unknownName = (string)wordsType.GetMethod("Get", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { "en", "unknown_mission" });
+                missions.Clear();
+                missions.Add(unknownName);
+                var unknownOk = MM(m3) && !MM(m1);
+
+                // page-level migration: writes tags.json, rewrites presets, deletes follows.json
+                var migHome = Path.Combine(Home(), "migrate-flow-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(Path.Combine(migHome, "lobbybrowser"));
+                File.WriteAllText(Path.Combine(migHome, "lobbybrowser", "follows.json"),
+                    "{\"tags\":[\"好友\",\"常玩\"],\"ids\":{\"76561198055677224\":0}}");
+                File.WriteAllText(Path.Combine(migHome, "lobbybrowser", "presets.json"), "[{\"name\":\"p\",\"followTags\":[0]}]");
+                var migPage = NewLobbyPage(asm, pageType, migHome);
+                pageType.GetMethod("MigrateFollowsNow", inst).Invoke(migPage, null);
+                var migLib = load.Invoke(null, new object[] { migHome });
+                var migHosts = (System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(migLib);
+                var migPresetText = File.Exists(Path.Combine(migHome, "lobbybrowser", "presets.json"))
+                    ? File.ReadAllText(Path.Combine(migHome, "lobbybrowser", "presets.json")) : "";
+                var migrationFlowOk = !File.Exists(Path.Combine(migHome, "lobbybrowser", "follows.json"))
+                    && File.Exists(Path.Combine(migHome, "lobbybrowser", "tags.json"))
+                    && migHosts.Contains("76561198055677224") && migPresetText.Contains("tagIncludes")
+                    && !migPresetText.Contains("followTags");
+
+                Check("tag library core",
+                    paletteOk && coreOk && ordered && renameOk && deletedOk && capOk && over == null && hostCapOk && fileOk && matchOk,
+                    "palette=" + paletteOk + " core=" + coreOk + " ordered=" + ordered + " rename=" + renameOk
+                    + " deleted=" + deletedOk + " cap=" + capOk + "/" + hostCapOk + " file=" + fileOk + " match=" + matchOk);
+                Check("tag export and merge",
+                    mergeRules && overRefused && longOk,
+                    "rules=" + mergeRules + " over=" + overRefused + " long=" + longOk);
+                Check("legacy follows migrate", legacyOk && legacyListOk && migrationFlowOk,
+                    "legacy=" + legacyOk + " list=" + legacyListOk + " flow=" + migrationFlowOk);
+                Check("preset tag fields and migration", presetNewOk && resolveOk, "new=" + presetNewOk + " resolve=" + resolveOk);
+                Check("mission filter matches display name", emptyAll && namedOk && unknownOk,
+                    "empty=" + emptyAll + " named=" + namedOk + " unknown=" + unknownOk);
+            }
+            catch (Exception e)
+            {
+                Check("tag library core", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>A lowercase e: host id written into tags.json loads and matches the
         /// uppercase key a room's host entity produces, for both include and exclude filters.</summary>
         static void CheckFollowsLowercaseId(Assembly asm)
         {
@@ -2665,84 +2903,66 @@ namespace Hd2Qd.Verify
             var inst = BindingFlags.NonPublic | BindingFlags.Instance;
             try
             {
-                var follows = asm.GetType("Hd2Qd.LobbyBrowser.Follows");
+                var tags = asm.GetType("Hd2Qd.LobbyBrowser.Tags");
                 var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
-                var load = follows?.GetMethod("Load", flags);
-                var keyOf = follows?.GetMethod("Key", flags);
-                var tagOf = follows?.GetMethod("TagOf", flags);
-                var matches = follows?.GetMethod("Matches", flags);
-                if (follows == null || roomType == null || load == null || keyOf == null || tagOf == null || matches == null)
-                { Check("lowercase e: follow ids match a host", false, "Follows missing"); return; }
+                var load = tags?.GetMethod("Load", flags);
+                var keyOf = tags?.GetMethod("Key", flags);
+                var matches = tags?.GetMethod("Matches", flags);
+                if (tags == null || roomType == null || load == null || keyOf == null || matches == null)
+                { Check("lowercase e: tag ids match a host", false, "Tags missing"); return; }
 
-                var home = Path.Combine(Home(), "follows-lower-" + Guid.NewGuid().ToString("N"));
+                var home = Path.Combine(Home(), "tags-lower-" + Guid.NewGuid().ToString("N"));
                 var dir = Path.Combine(home, "lobbybrowser");
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(Path.Combine(dir, "follows.json"),
-                    "{\"tags\":[\"好友\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"],\"ids\":{\"e:abcdef1234567890\":0}}");
-                var book = load.Invoke(null, new object[] { home });
+                File.WriteAllText(Path.Combine(dir, "tags.json"),
+                    "{\"version\":1,\"tags\":[{\"id\":\"aaaaaaaa\",\"name\":\"好友\",\"color\":\"yellow\"}],"
+                    + "\"hosts\":{\"e:abcdef1234567890\":[\"aaaaaaaa\"]}}");
+                var lib = load.Invoke(null, new object[] { home });
 
                 var room = Activator.CreateInstance(roomType, true);
                 roomType.GetField("HostId", inst).SetValue(room, "");
                 roomType.GetField("HostEntity", inst).SetValue(room, "ABCDEF1234567890");
                 roomType.GetField("Platform", inst).SetValue(room, "steam");
                 var key = (string)keyOf.Invoke(null, new object[] { room });
-                var tag = (int)tagOf.Invoke(null, new object[] { book, key });
-                var inc = new HashSet<int> { 0 };
-                var exc = new HashSet<int> { 0 };
-                var none = new HashSet<int>();
-                var included = (bool)matches.Invoke(null, new object[] { book, room, inc, none });
-                var excluded = (bool)matches.Invoke(null, new object[] { book, room, none, exc });
-                Check("lowercase e: follow ids match a host",
-                    key == "e:ABCDEF1234567890" && tag == 0 && included && !excluded,
-                    "key=" + key + " tag=" + tag + " included=" + included + " excluded=" + excluded);
+                var inc = new HashSet<string> { "aaaaaaaa" };
+                var exc = new HashSet<string> { "aaaaaaaa" };
+                var none = new HashSet<string>();
+                var included = (bool)matches.Invoke(null, new object[] { lib, room, inc, none });
+                var excluded = (bool)matches.Invoke(null, new object[] { lib, room, none, exc });
+                Check("lowercase e: tag ids match a host",
+                    key == "e:ABCDEF1234567890" && included && !excluded,
+                    "key=" + key + " included=" + included + " excluded=" + excluded);
             }
             catch (Exception e)
             {
-                Check("lowercase e: follow ids match a host", false, (e.InnerException ?? e).Message);
+                Check("lowercase e: tag ids match a host", false, (e.InnerException ?? e).Message);
             }
         }
 
-        /// <summary>follows.json is edited by hand from the Follow menu: the picker and the tag
-        /// action must reload it before showing or saving, or the next save writes the stale
-        /// in-memory book over the player's edits.</summary>
+        /// <summary>The old follow interface is gone; only the migration reader and the tag
+        /// card remain, and no old follow controls or strings survive.</summary>
         static void CheckFollowsReload(Assembly asm)
         {
             try
             {
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
-                Func<string, string, string> body = (src, signature) =>
-                {
-                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
-                    if (at < 0) return "";
-                    var open = src.IndexOf('{', at);
-                    if (open < 0) return "";
-                    var depth = 0;
-                    for (var i = open; i < src.Length; i++)
-                    {
-                        if (src[i] == '{') depth++;
-                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
-                    }
-                    return "";
-                };
-                var pick = body(page, "void PickFollows()");
-                var tag = body(page, "void PickFollowTag(");
-                const string reload = "_follows = Follows.Load(_home);";
-                var pickLoad = pick.IndexOf(reload, StringComparison.Ordinal);
-                var pickDress = pick.IndexOf("DressFollows();", StringComparison.Ordinal);
-                var pickShow = pick.IndexOf("Picker.Show(", StringComparison.Ordinal);
-                var tagLoad = tag.IndexOf(reload, StringComparison.Ordinal);
-                var tagDress = tag.IndexOf("DressFollows();", StringComparison.Ordinal);
-                var tagSave = tag.IndexOf("Follows.Save(_home, _follows)", StringComparison.Ordinal);
-                var ok = pickLoad >= 0 && pickDress > pickLoad && pickShow > pickDress
-                    && tagLoad >= 0 && tagDress > tagLoad && tagSave > tagDress;
-                Check("follows reload hand edits before pick and save", ok,
-                    "pick=" + pickLoad + "/" + pickDress + "/" + pickShow
-                    + " tag=" + tagLoad + "/" + tagDress + "/" + tagSave);
+                var tags = File.ReadAllText(Path.Combine(root, "Tags.cs"));
+                var en = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
+                var zh = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
+                var gone = !page.Contains("void PickFollows()") && !page.Contains("void PickFollowTag(")
+                    && !page.Contains("DressFollows") && !page.Contains("FollowBook") && !page.Contains("Follows.")
+                    && !page.Contains("Tag='follow'") && !en.Contains("\"follows_open\"") && !zh.Contains("\"follows_open\"")
+                    && !en.Contains("\"filter_follow_all\"") && !zh.Contains("\"filter_follow_all\"");
+                var migrates = tags.Contains("MigrateLegacy(") && tags.Contains("DeleteLegacy(")
+                    && page.Contains("ShowMigrationPrompt()") && page.Contains("MigrateFollowsNow()")
+                    && page.Contains("Tags.DeleteLegacy(");
+                Check("old follow interface is gone, migration remains", gone && migrates,
+                    "gone=" + gone + " migrates=" + migrates);
             }
             catch (Exception e)
             {
-                Check("follows reload hand edits before pick and save", false, (e.InnerException ?? e).Message);
+                Check("old follow interface is gone, migration remains", false, (e.InnerException ?? e).Message);
             }
         }
 
@@ -3138,23 +3358,29 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>R3-4: a followed host's row cell must stay clickable so PickFollowTag's
-        /// Unfollow action can be reached; the follow button stays visible with the slot number.
-        /// A host with no stable id keeps the plain dash, not a button.</summary>
+        /// <summary>The tag cell shows a host's first tag with a +N count of the rest, a + chip
+        /// while untagged, and a dash when the host has no stable id.</summary>
         static void CheckFollowCellClickable(Assembly asm)
         {
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var statics = BindingFlags.NonPublic | BindingFlags.Static;
             try
             {
                 var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
                 var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
-                var bookType = asm.GetType("Hd2Qd.LobbyBrowser.FollowBook", false);
-                var dress = pageType?.GetMethod("DressFollows", flags);
-                if (pageType == null || roomType == null || bookType == null || dress == null)
-                { Check("followed host row stays clickable", false, "DressFollows missing"); return; }
+                var tagsType = asm.GetType("Hd2Qd.LobbyBrowser.Tags", false);
+                var wordsType = asm.GetType("Hd2Qd.LobbyBrowser.Words", false);
+                var dress = pageType?.GetMethod("DressTags", flags);
+                if (pageType == null || roomType == null || tagsType == null || dress == null)
+                { Check("followed host row stays clickable", false, "DressTags missing"); return; }
 
-                var home = Path.Combine(Home(), "follow-dress-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(home);
+                var home = Path.Combine(Home(), "tag-dress-" + Guid.NewGuid().ToString("N"));
+                var dir = Path.Combine(home, "lobbybrowser");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "tags.json"),
+                    "{\"version\":1,\"tags\":[{\"id\":\"aaaaaaaa\",\"name\":\"常玩\",\"color\":\"blue\"},"
+                    + "{\"id\":\"bbbbbbbb\",\"name\":\"好友\",\"color\":\"yellow\"}],"
+                    + "\"hosts\":{\"76561198055677224\":[\"aaaaaaaa\",\"bbbbbbbb\"]}}");
                 var page = NewLobbyPage(asm, pageType, home);
                 var rooms = (System.Collections.IList)pageType.GetField("_rooms", flags).GetValue(page);
                 Func<string, object> RoomOf = hostId =>
@@ -3166,28 +3392,22 @@ namespace Hd2Qd.Verify
                     rooms.Add(room);
                     return room;
                 };
-                var followed = RoomOf("76561198055677224");
-                var unfollowed = RoomOf("76561198055677225");
+                var tagged = RoomOf("76561198055677224");
+                var untagged = RoomOf("76561198055677225");
                 var console = RoomOf("");
-                var book = Activator.CreateInstance(bookType, true);
-                var tags = (string[])bookType.GetField("Tags", flags).GetValue(book);
-                var ids = (System.Collections.IDictionary)bookType.GetField("Ids", flags).GetValue(book);
-                tags[1] = "常玩";
-                ids["76561198055677224"] = 1;
-                pageType.GetField("_follows", flags).SetValue(page, book);
                 dress.Invoke(page, null);
-                Func<object, string, string> show = (room, name) =>
-                    Convert.ToString(roomType.GetProperty(name).GetValue(room, null)) ?? "";
-                Func<object, bool> button = room =>
-                    (bool)roomType.GetProperty("FollowButton").GetValue(room, null);
-                var followedOk = button(followed) && show(followed, "FollowText") == "2"
-                    && show(followed, "FollowTip") == "常玩";
-                var unfollowedOk = button(unfollowed) && show(unfollowed, "FollowText") == "Follow";
-                var consoleOk = !button(console) && show(console, "FollowText") == "—";
-                Check("followed host row stays clickable", followedOk && unfollowedOk && consoleOk,
-                    "followed=" + button(followed) + "/" + show(followed, "FollowText") + "/" + show(followed, "FollowTip")
-                    + " unfollowed=" + button(unfollowed) + "/" + show(unfollowed, "FollowText")
-                    + " console=" + button(console) + "/" + show(console, "FollowText"));
+                Func<object, string, object> prop = (room, name) => roomType.GetProperty(name).GetValue(room, null);
+                var getWord = wordsType?.GetMethod("Get", BindingFlags.Public | BindingFlags.Static);
+                string Word(string key) => getWord == null ? "" : (string)getWord.Invoke(null, new object[] { "en", key });
+                var taggedOk = (bool)prop(tagged, "TagShow") && (string)prop(tagged, "TagText") == "常玩"
+                    && (string)prop(tagged, "TagMoreText") == "+1" && !(bool)prop(tagged, "TagAdd")
+                    && !(bool)prop(tagged, "TagNone") && prop(tagged, "TagBrush") != null;
+                var untaggedOk = !(bool)prop(untagged, "TagShow") && (bool)prop(untagged, "TagAdd")
+                    && !(bool)prop(untagged, "TagNone") && (string)prop(untagged, "TagTip") == Word("tag_add_tip");
+                var consoleOk = !(bool)prop(console, "TagShow") && !(bool)prop(console, "TagAdd")
+                    && (bool)prop(console, "TagNone") && (string)prop(console, "TagTip") == Word("tag_no_id");
+                Check("followed host row stays clickable", taggedOk && untaggedOk && consoleOk,
+                    "tagged=" + taggedOk + " untagged=" + untaggedOk + " console=" + consoleOk);
             }
             catch (Exception e)
             {
@@ -3370,6 +3590,7 @@ namespace Hd2Qd.Verify
             if (args.Contains("--run-scan")) return RunScanHere(target);
             if (args.Contains("--scan")) return ProbeScan(target);
             if (args.Contains("--presets")) return ShowPresets(path);
+            if (args.Contains("--tags")) return ShowTags(path);
             Console.WriteLine("Plugin: " + path);
             if (!File.Exists(path)) { Console.WriteLine("FAIL  file not found"); return 2; }
 
@@ -3463,6 +3684,7 @@ namespace Hd2Qd.Verify
             CheckPresets(asm);
             CheckRandomJoin(asm);
             CheckV35Features(asm);
+            CheckTagsSystem(asm);
             CheckFollowsLowercaseId(asm);
             CheckFollowsReload(asm);
             CheckDeliberateScanStop(asm);
@@ -3630,6 +3852,105 @@ namespace Hd2Qd.Verify
         /// A picture of that part, for the README and for the person who asked for it
         /// (2026-11-25). The card is the plugin's own (PresetView.Card); only the window around it
         /// is the test's, and no scan is started for a shot.</summary>
+        /// <summary>Renders the tag column, the filter card and the host tag card with sample
+        /// rows, for visual review of the tag system.</summary>
+        static int ShowTags(string path)
+        {
+            var asm = Assembly.LoadFrom(path);
+            var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage");
+            var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+            var theme = asm.GetType("Hd2Qd.LobbyBrowser.Theme");
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var home = Path.Combine(Home(), "tags-shot-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(home, "lobbybrowser");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "tags.json"),
+                "{\"version\":1,\"tags\":[{\"id\":\"aaaaaaaa\",\"name\":\"好友\",\"color\":\"yellow\"},"
+                + "{\"id\":\"bbbbbbbb\",\"name\":\"常玩\",\"color\":\"blue\"},"
+                + "{\"id\":\"cccccccc\",\"name\":\"黑名单\",\"color\":\"orange\"}],"
+                + "\"hosts\":{\"76561198055677224\":[\"aaaaaaaa\",\"bbbbbbbb\"],\"76561198055677226\":[\"cccccccc\"]}}");
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var page = NewLobbyPage(asm, pageType, home);
+            var rooms = (System.Collections.IList)pageType.GetField("_rooms", flags).GetValue(page);
+            Func<ulong, string, string, string, object> Make = (lobby, hostId, host, mission) =>
+            {
+                var r = Activator.CreateInstance(roomType, true);
+                roomType.GetField("Lobby", flags).SetValue(r, lobby);
+                roomType.GetField("HostId", flags).SetValue(r, hostId);
+                roomType.GetField("HostEntity", flags).SetValue(r, "");
+                roomType.GetField("Platform", flags).SetValue(r, hostId == "" ? "psn" : "steam");
+                roomType.GetField("Host", flags).SetValue(r, host);
+                roomType.GetField("Mission", flags).SetValue(r, mission);
+                roomType.GetField("Planet", flags).SetValue(r, 92);
+                roomType.GetField("Difficulty", flags).SetValue(r, 7);
+                roomType.GetField("Members", flags).SetValue(r, 2);
+                roomType.GetField("Limit", flags).SetValue(r, 4);
+                roomType.GetField("Privacy", flags).SetValue(r, 0);
+                roomType.GetField("Session", flags).SetValue(r, true);
+                roomType.GetField("Crossplay", flags).SetValue(r, lobby == 1 ? "0" : "1");
+                roomType.GetMethod("Dress", flags).Invoke(r, new object[] { "zh-CN" });
+                rooms.Add(r);
+                return r;
+            };
+            var r1 = Make(1, "76561198055677224", "ahe-meow", "疏散高价值目标");
+            Make(2, "76561198055677225", "DiverTwo", "传播民主");
+            Make(3, "", "ConsoleHost", "紧急撤离");
+            Make(4, "76561198055677226", "Tagged", "紧急撤离");
+            pageType.GetMethod("DressTags", flags).Invoke(page, null);
+            pageType.GetMethod("ShowRows", flags).Invoke(page, new object[] { false });
+            var content = (FrameworkElement)pageType.GetProperty("Root", flags).GetValue(page);
+            var window = new Window
+            {
+                Title = "tags", Width = 1300, Height = 800,
+                Background = (Brush)theme.GetMethod("B", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { "Ground900" }),
+                Foreground = (Brush)theme.GetMethod("B", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { "Ink" }),
+                FontFamily = new FontFamily("Bahnschrift, Microsoft YaHei UI"), FontSize = 14, Content = content,
+            };
+            window.Show();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+            timer.Tick += (s, e) =>
+            {
+                timer.Stop();
+                content.UpdateLayout();
+                void Shot(FrameworkElement element, string file)
+                {
+                    element.UpdateLayout();
+                    var w = (int)Math.Max(1, element.ActualWidth);
+                    var h = (int)Math.Max(1, element.ActualHeight);
+                    var bitmap = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                    var ground = new DrawingVisual();
+                    using (var dc = ground.RenderOpen()) dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x0C, 0x0E, 0x11)), null, new Rect(0, 0, w, h));
+                    bitmap.Render(ground);
+                    bitmap.Render(element);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using (var stream = File.Create(Path.Combine(Directory.GetCurrentDirectory(), file))) encoder.Save(stream);
+                    Console.WriteLine("PASS  " + file + " (" + w + "x" + h + ")");
+                }
+                var listBox = Descendants(content).OfType<System.Windows.Controls.ListBox>().FirstOrDefault();
+                if (listBox != null && listBox.Items.Count > 0) listBox.SelectedIndex = 0;
+                content.UpdateLayout();
+                Shot(content, "tags-window.png");
+                pageType.GetMethod("PickTags", flags).Invoke(page, null);
+                var popup = (System.Windows.Controls.Primitives.Popup)pageType.GetField("_openPopup", flags).GetValue(page);
+                if (popup != null && popup.Child is FrameworkElement filterCard) { Shot(filterCard, "tags-filter.png"); popup.IsOpen = false; }
+                var tagBtn = Descendants(content).OfType<System.Windows.Controls.Button>()
+                    .FirstOrDefault(b => Equals(b.Tag, "tag") && b.DataContext == r1);
+                pageType.GetMethod("OpenTagCard", flags).Invoke(page, new object[] { r1, tagBtn });
+                var card = (System.Windows.Controls.Primitives.Popup)pageType.GetField("_tagCard", flags).GetValue(page);
+                if (card != null && card.Child is FrameworkElement hostCard) Shot(hostCard, "tags-card.png");
+                pageType.GetMethod("CloseTagCard", flags).Invoke(page, null);
+                pageType.GetField("_crossMode", flags).SetValue(page, "exclude");
+                pageType.GetMethod("UpdateFilterLabels", flags).Invoke(page, null);
+                content.UpdateLayout();
+                Shot(content, "tags-window-cross.png");
+                app.Shutdown();
+            };
+            timer.Start();
+            app.Run();
+            return 0;
+        }
+
         static int ShowPresets(string path)
         {
             var asm = Assembly.LoadFrom(path);

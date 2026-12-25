@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Media;
 
 namespace Hd2Qd.LobbyBrowser
 {
@@ -100,17 +101,25 @@ namespace Hd2Qd.LobbyBrowser
         public string VariantText { get; set; }
         /// <summary>V28: the lobby this player is in, pinned to the top and tinted gold.</summary>
         public bool IsMine { get; set; }
-        /// <summary>V34: the follow cell — "Follow" while not followed, the tag number once
-        /// followed, a dash when the host has no stable id (a console host).</summary>
-        public string FollowText { get; set; } = "—";
-        public bool FollowButton { get; set; }
-        public string FollowTip { get; set; }
+        /// <summary>The tag cell: the host's first tag (name + palette colour) with a +N count
+        /// of the rest, a + chip while untagged, or a dash for a host without a stable id.</summary>
+        public string TagText { get; set; } = "";
+        public string TagMoreText { get; set; } = "";
+        public Brush TagBrush { get; set; }
+        public string TagTip { get; set; }
+        public bool TagShow { get; set; }
+        public bool TagAdd { get; set; }
+        public bool TagNone { get; set; } = true;
 
-        internal void SetFollow(string text, bool button, string tip)
+        internal void SetTag(string text, string more, Brush brush, string tip, bool show, bool add, bool none)
         {
-            if (FollowText != text) { FollowText = text; Raise("FollowText"); }
-            if (FollowButton != button) { FollowButton = button; Raise("FollowButton"); }
-            if (FollowTip != tip) { FollowTip = tip; Raise("FollowTip"); }
+            if (TagText != text) { TagText = text; Raise("TagText"); }
+            if (TagMoreText != more) { TagMoreText = more; Raise("TagMoreText"); }
+            if (!Equals(TagBrush, brush)) { TagBrush = brush; Raise("TagBrush"); }
+            if (TagTip != tip) { TagTip = tip; Raise("TagTip"); }
+            if (TagShow != show) { TagShow = show; Raise("TagShow"); }
+            if (TagAdd != add) { TagAdd = add; Raise("TagAdd"); }
+            if (TagNone != none) { TagNone = none; Raise("TagNone"); }
         }
 
         void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

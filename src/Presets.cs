@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Web.Script.Serialization;
 
 namespace Hd2Qd.LobbyBrowser
 {
     /// <summary>A set of filters worth keeping: the planets, fronts, difficulty, switches, the
-    /// missions and the sort, as HD2LobbyBrowser's preset holds them (that program keeps one; this
-    /// keeps several, each with the name the player gave it).</summary>
+    /// missions (by display name), the tags (by tag id) and the sort, as HD2LobbyBrowser's preset
+    /// holds them (that program keeps one; this keeps several, each with the name the player gave it).</summary>
     internal sealed class Preset
     {
         internal string Name = "";
@@ -24,10 +25,13 @@ namespace Hd2Qd.LobbyBrowser
         internal bool HideNoSession = true;
         internal bool HideFull;
         internal bool SosOnly;
-        internal List<string> Missions = new List<string>();
-        internal List<string> MissionExcludes = new List<string>();
-        internal List<int> FollowTags = new List<int>();
-        internal List<int> FollowTagExcludes = new List<int>();
+        internal List<string> MissionNames = new List<string>();
+        internal List<string> TagIncludes = new List<string>();
+        internal List<string> TagExcludes = new List<string>();
+        // read from older files only; resolved to names/ids once and never written back
+        internal List<string> LegacyMissions = new List<string>();
+        internal List<int> LegacyFollowTags = new List<int>();
+        internal List<int> LegacyFollowTagExcludes = new List<int>();
         /// <summary>V35: "" (off), "only" (crossplay-enabled hosts) or "exclude".</summary>
         internal string Cross = "";
         internal int Sort;
@@ -52,10 +56,9 @@ namespace Hd2Qd.LobbyBrowser
             ["hideNoSession"] = HideNoSession,
             ["hideFull"] = HideFull,
             ["sosOnly"] = SosOnly,
-            ["missions"] = new List<object>(Missions),
-            ["missionExcludes"] = new List<object>(MissionExcludes),
-            ["followTags"] = FollowTags.ConvertAll(f => (object)f),
-            ["followTagExcludes"] = FollowTagExcludes.ConvertAll(f => (object)f),
+            ["missionNames"] = new List<object>(MissionNames),
+            ["tagIncludes"] = new List<object>(TagIncludes),
+            ["tagExcludes"] = new List<object>(TagExcludes),
             ["cross"] = Cross,
             ["sort"] = Sort,
             ["sortDesc"] = SortDesc,
@@ -68,22 +71,35 @@ namespace Hd2Qd.LobbyBrowser
             var preset = new Preset();
             preset.Name = Text(d, "name");
             preset.Difficulty = Number(d, "difficulty");
-            foreach (var key in new[] { "difficulties", "maps", "mapExcludes", "followTags", "followTagExcludes" })
+            foreach (var key in new[] { "difficulties", "maps", "mapExcludes" })
                 if (d.TryGetValue(key, out var values) && values is System.Collections.IList entries)
                 {
                     var target = key == "maps" ? preset.Maps
                         : key == "mapExcludes" ? preset.MapExcludes
-                        : key == "followTags" ? preset.FollowTags
-                        : key == "followTagExcludes" ? preset.FollowTagExcludes
                         : preset.Difficulties;
                     foreach (var v in entries) if (v != null) target.Add(Convert.ToInt32(v));
                 }
-            if (d.TryGetValue("vars", out var vars) && vars is System.Collections.IList varList)
-                foreach (var v in varList) if (v != null) preset.Vars.Add(Convert.ToString(v));
-            if (d.TryGetValue("varExcludes", out var varEx) && varEx is System.Collections.IList varExList)
-                foreach (var v in varExList) if (v != null) preset.VarExcludes.Add(Convert.ToString(v));
-            if (d.TryGetValue("regions", out var regions) && regions is System.Collections.IList regionList)
-                foreach (var v in regionList) if (v != null) preset.Regions.Add(Convert.ToString(v));
+            foreach (var key in new[] { "vars", "varExcludes", "regions", "missionNames", "tagIncludes", "tagExcludes" })
+                if (d.TryGetValue(key, out var values) && values is System.Collections.IList entries)
+                {
+                    var target = key == "vars" ? preset.Vars
+                        : key == "varExcludes" ? preset.VarExcludes
+                        : key == "regions" ? preset.Regions
+                        : key == "missionNames" ? preset.MissionNames
+                        : key == "tagIncludes" ? preset.TagIncludes
+                        : preset.TagExcludes;
+                    foreach (var v in entries) if (v is string s && s != "") target.Add(s);
+                }
+            // older files: follow slots and mission hashes; resolved by Presets.Resolve
+            foreach (var key in new[] { "followTags", "followTagExcludes" })
+                if (d.TryGetValue(key, out var values) && values is System.Collections.IList entries)
+                {
+                    var target = key == "followTags" ? preset.LegacyFollowTags : preset.LegacyFollowTagExcludes;
+                    foreach (var v in entries) if (v != null) target.Add(Convert.ToInt32(v));
+                }
+            if (d.TryGetValue("missions", out var missions) && missions is System.Collections.IList hashes)
+                foreach (var m in hashes)
+                    if (m is string s && s != "") preset.LegacyMissions.Add(s);
             preset.PublicOnly = Flag(d, "publicOnly", true);
             preset.HideNoSession = Flag(d, "hideNoSession", true);
             preset.HideFull = Flag(d, "hideFull", false);
@@ -102,12 +118,6 @@ namespace Hd2Qd.LobbyBrowser
             if (d.TryGetValue("fronts", out var fronts) && fronts is System.Collections.IList list)
                 foreach (var f in list)
                     if (f is string s && s != "") preset.Fronts.Add(s);
-            if (d.TryGetValue("missions", out var missions) && missions is System.Collections.IList hashes)
-                foreach (var m in hashes)
-                    if (m is string s) preset.Missions.Add(s);
-            if (d.TryGetValue("missionExcludes", out var missionEx) && missionEx is System.Collections.IList missionExList)
-                foreach (var m in missionExList)
-                    if (m is string s) preset.MissionExcludes.Add(s);
             return preset;
         }
 
@@ -131,6 +141,48 @@ namespace Hd2Qd.LobbyBrowser
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         internal static string PathOf(string home) => Files.PathOf(home, "presets.json");
+
+        /// <summary>Resolve an older preset's follow slots and mission hashes once: a slot maps
+        /// through the legacy tag name to a library tag, a hash maps to its current-language name
+        /// (or the name of a current room carrying it), and unmatched entries are dropped.</summary>
+        internal static void Resolve(Preset preset, TagLibrary lib, string[] legacySlotNames, string lang, IEnumerable<Room> rooms)
+        {
+            if (preset == null) return;
+            if (preset.TagIncludes.Count == 0 && preset.LegacyFollowTags.Count > 0)
+                foreach (var slot in preset.LegacyFollowTags)
+                {
+                    var name = legacySlotNames != null && slot >= 0 && slot < legacySlotNames.Length ? legacySlotNames[slot] : null;
+                    var tag = Tags.ByName(lib, name);
+                    if (tag != null && !preset.TagIncludes.Contains(tag.Id)) preset.TagIncludes.Add(tag.Id);
+                }
+            if (preset.TagExcludes.Count == 0 && preset.LegacyFollowTagExcludes.Count > 0)
+                foreach (var slot in preset.LegacyFollowTagExcludes)
+                {
+                    var name = legacySlotNames != null && slot >= 0 && slot < legacySlotNames.Length ? legacySlotNames[slot] : null;
+                    var tag = Tags.ByName(lib, name);
+                    if (tag != null && !preset.TagExcludes.Contains(tag.Id)) preset.TagExcludes.Add(tag.Id);
+                }
+            if (preset.MissionNames.Count == 0 && preset.LegacyMissions.Count > 0)
+                foreach (var hash in preset.LegacyMissions)
+                {
+                    var name = Tables.Mission(hash, lang);
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        var room = rooms?.FirstOrDefault(r => r.MissionHash == hash && !string.IsNullOrEmpty(r.Mission));
+                        name = room?.Mission;
+                    }
+                    if (!string.IsNullOrEmpty(name) && !preset.MissionNames.Contains(name)) preset.MissionNames.Add(name);
+                }
+            preset.LegacyFollowTags.Clear();
+            preset.LegacyFollowTagExcludes.Clear();
+            preset.LegacyMissions.Clear();
+        }
+
+        internal static void ResolveAll(List<Preset> presets, TagLibrary lib, string[] legacySlotNames, string lang, IEnumerable<Room> rooms)
+        {
+            var list = rooms != null ? rooms.ToList() : new List<Room>();
+            foreach (var preset in presets) Resolve(preset, lib, legacySlotNames, lang, list);
+        }
 
         internal static List<Preset> Load(string home)
         {
