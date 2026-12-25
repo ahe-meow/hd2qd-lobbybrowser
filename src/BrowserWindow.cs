@@ -112,7 +112,7 @@ namespace Hd2Qd.LobbyBrowser
 
         // the table's columns, in the same stars in the header and in every row
         // the front column carries the variant names under the front, so it needs room
-        static readonly double[] Columns = { 1.25, 1.3, 0.6, 0.58, 1.25, 0.55, 0.5, 0.55, 0.36, 0.62, 0.85, 0.55, 0.48 };
+        static readonly double[] Columns = { 1.2, 1.2, 0.6, 0.54, 1.15, 0.55, 0.5, 0.55, 0.32, 0.6, 0.85, 0.9, 0.48 };
         static readonly string[] Heads = { "col_planet", "col_front", "col_diff", "col_members", "col_mission", "col_priv", "col_platform", "col_region", "col_sos", "col_ping", "col_host", "col_tag", "col_age" };
         static readonly bool[] AlignRight = { false, false, false, true, false, false, false, false, false, true, false, false, true };
         static readonly bool[] Numeric = { false, false, false, true, false, false, false, false, false, true, false, false, true };
@@ -200,7 +200,7 @@ namespace Hd2Qd.LobbyBrowser
         bool _tagCardPointer;
         readonly DispatcherTimer _tagOpenTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
         readonly DispatcherTimer _tagCloseTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
-        Button _tagHoverButton;
+        FrameworkElement _tagHoverTarget;
         Action _tagDragCancel;
         string _selfLobby = "";                                          // V28: my current lobby
         int _randMin = 1;                                                // V33: random join's age range
@@ -575,19 +575,20 @@ namespace Hd2Qd.LobbyBrowser
             VirtualizingPanel.SetIsVirtualizing(_list, true);
             VirtualizingPanel.SetScrollUnit(_list, ScrollUnit.Pixel);
             _list.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRowButtonClick));
+            _list.AddHandler(Mouse.MouseUpEvent, new MouseButtonEventHandler(OnRowTagAddClick));
             _list.MouseMove += (s, e) => OnListMouseMove(e);
-            _list.MouseLeave += (s, e) => { _tagHoverButton = null; ArmTagCardClose(); };
+            _list.MouseLeave += (s, e) => { _tagHoverTarget = null; ArmTagCardClose(); };
             _tagOpenTimer.Tick += (s, e) =>
             {
                 _tagOpenTimer.Stop();
-                if (_tagHoverButton == null || !_tagHoverButton.IsMouseOver) return;
-                if (_tagHoverButton.DataContext is Room room) OpenTagCard(room, _tagHoverButton);
+                if (_tagHoverTarget == null || !_tagHoverTarget.IsMouseOver) return;
+                if (_tagHoverTarget.DataContext is Room room) OpenTagCard(room, _tagHoverTarget);
             };
             _tagCloseTimer.Tick += (s, e) =>
             {
                 _tagCloseTimer.Stop();
                 if (_tagCard == null || _tagCardPointer) return;
-                if (_tagHoverButton != null && _tagHoverButton.IsMouseOver) return;
+                if (_tagHoverTarget != null && _tagHoverTarget.IsMouseOver) return;
                 CloseTagCard();
             };
         }
@@ -605,17 +606,28 @@ namespace Hd2Qd.LobbyBrowser
             OpenTagCard(room, button);
         }
 
+        /// <summary>The add link in an untagged host's tag cell opens the card at once, like a click on the tag chip.</summary>
+        void OnRowTagAddClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left) return;
+            var target = FindTagTarget(e.OriginalSource);
+            if (!(target is TextBlock) || !(target.DataContext is Room room)) return;
+            e.Handled = true;
+            _tagOpenTimer.Stop();
+            _tagCloseTimer.Stop();
+            OpenTagCard(room, target);
+        }
+
         void OnListMouseMove(MouseEventArgs e)
         {
-            var button = FindButton(e.OriginalSource);
-            if (button != null && !Equals(button.Tag, "tag") && !Equals(button.Tag, "tagadd")) button = null;
-            if (ReferenceEquals(button, _tagHoverButton)) return;
-            _tagHoverButton = button;
-            if (button != null)
+            var target = FindTagTarget(e.OriginalSource);
+            if (ReferenceEquals(target, _tagHoverTarget)) return;
+            _tagHoverTarget = target;
+            if (target != null)
             {
                 _tagCloseTimer.Stop();
                 _tagOpenTimer.Stop();
-                var hovered = button.DataContext as Room;
+                var hovered = target.DataContext as Room;
                 if (_tagCard == null || _tagCardRoom == null || hovered == null || _tagCardRoom.Lobby != hovered.Lobby)
                     _tagOpenTimer.Start();
             }
@@ -624,6 +636,20 @@ namespace Hd2Qd.LobbyBrowser
                 _tagOpenTimer.Stop();
                 ArmTagCardClose();
             }
+        }
+
+        static FrameworkElement FindTagTarget(object source)
+        {
+            var current = source as DependencyObject;
+            while (current != null)
+            {
+                if (current is Button button && (Equals(button.Tag, "tag") || Equals(button.Tag, "tagadd"))) return button;
+                if (current is TextBlock text && Equals(text.Tag, "tagadd")) return text;
+                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+            return null;
         }
 
         static Button FindButton(object source)
@@ -735,7 +761,7 @@ namespace Hd2Qd.LobbyBrowser
                     if (i == 11)
                     {
                         // the host's first tag with its palette colour and a +N count of the rest;
-                        // a + chip while untagged; a dash when the host has no stable id
+                        // an add link while untagged; a dash when the host has no stable id
                         xaml += "<Grid Grid.Column='11' Margin='0,0,10,0' VerticalAlignment='Center'>" +
                                 "<Button Tag='tag' ToolTip='{Binding TagTip}' Cursor='Hand' HorizontalAlignment='Stretch'>" +
                                 "<Button.Style><Style TargetType='Button'>" +
@@ -756,24 +782,20 @@ namespace Hd2Qd.LobbyBrowser
                                 "<Style.Triggers><DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
                                 "<Setter Property='Foreground' Value='$TapeInk$'/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>" +
                                 "</Grid></Button>" +
-                                "<Button Tag='tagadd' ToolTip='{Binding TagTip}' Cursor='Hand' HorizontalAlignment='Left'>" +
-                                "<Button.Style><Style TargetType='Button'>" +
+                                "<TextBlock Tag='tagadd' Text='{Binding TagAddText}' ToolTip='{Binding TagTip}' FontSize='12' VerticalAlignment='Center'>" +
+                                "<TextBlock.Style><Style TargetType='TextBlock'>" +
                                 "<Setter Property='Visibility' Value='Collapsed'/>" +
-                                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
-                                "<Border Background='Transparent'><ContentPresenter/></Border>" +
-                                "</ControlTemplate></Setter.Value></Setter>" +
-                                "<Style.Triggers><DataTrigger Binding='{Binding TagAdd}' Value='True'>" +
-                                "<Setter Property='Visibility' Value='Visible'/></DataTrigger></Style.Triggers>" +
-                                "</Style></Button.Style>" +
-                                "<Border BorderThickness='1' Padding='6,0' Height='20'>" +
-                                "<Border.Style><Style TargetType='Border'><Setter Property='BorderBrush' Value='$Grid$'/>" +
-                                "<Style.Triggers><DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
-                                "<Setter Property='BorderBrush' Value='$TapeInk$'/></DataTrigger></Style.Triggers></Style></Border.Style>" +
-                                "<TextBlock Text='＋' FontSize='12' VerticalAlignment='Center'>" +
-                                "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='$Muted$'/>" +
-                                "<Style.Triggers><DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
-                                "<Setter Property='Foreground' Value='$TapeInk$'/></DataTrigger></Style.Triggers></Style></TextBlock.Style>" +
-                                "</TextBlock></Border></Button>" +
+                                "<Setter Property='Foreground' Value='{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}'/>" +
+                                "<Setter Property='Cursor' Value='Hand'/>" +
+                                "<Style.Triggers>" +
+                                "<DataTrigger Binding='{Binding TagAdd}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger>" +
+                                "<Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='$Yellow$'/>" +
+                                "<Setter Property='TextDecorations' Value='Underline'/></Trigger>" +
+                                "<MultiDataTrigger><MultiDataTrigger.Conditions>" +
+                                "<Condition Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'/>" +
+                                "<Condition Binding='{Binding IsMouseOver, RelativeSource={RelativeSource Self}}' Value='True'/>" +
+                                "</MultiDataTrigger.Conditions><Setter Property='Foreground' Value='$TapeInk$'/></MultiDataTrigger>" +
+                                "</Style.Triggers></Style></TextBlock.Style></TextBlock>" +
                                 "<TextBlock Text='—' ToolTip='{Binding TagTip}' FontSize='12' VerticalAlignment='Center'" +
                                 " Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}'>" +
                                 "<TextBlock.Style><Style TargetType='TextBlock'>" +
@@ -1376,9 +1398,13 @@ namespace Hd2Qd.LobbyBrowser
                     edit.Click += (s, e) => ShowEdit(tag);
                     Grid.SetColumn(edit, 4);
                     row.Children.Add(edit);
-                    row.MouseEnter += (s, e) => edit.Visibility = Visibility.Visible;
-                    row.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;
-                    list.Children.Add(new Border { Padding = new Thickness(2, 2, 2, 2), Child = row });
+                    var rowBorder = new Border
+                    {
+                        Padding = new Thickness(2, 2, 2, 2), Background = Brushes.Transparent, Child = row,
+                    };
+                    rowBorder.MouseEnter += (s, e) => edit.Visibility = Visibility.Visible;
+                    rowBorder.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;
+                    list.Children.Add(rowBorder);
                 }
                 if (_tags.Tags.Count == 0)
                     list.Children.Add(new TextBlock
@@ -2185,6 +2211,7 @@ namespace Hd2Qd.LobbyBrowser
                 }
                 else
                 {
+                    room.TagAddText = "＋ " + Words.Get(_lang, "tag_add_tip");
                     room.SetTag("", "", null, Words.Get(_lang, "tag_add_tip"), false, true, false);
                 }
             }

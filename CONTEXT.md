@@ -21,7 +21,7 @@ The stable key a host is tagged by: SteamID64, or `e:` followed by the PlayFab e
 _Avoid_: 用户hash, hash
 
 **标签卡片 (Tag card)**:
-The card for one host opened from its tag cell: host name and host id, the host's tag list, and the add button while the host has fewer than 10 tags. Hovering or clicking the host's first tag (or the + chip when the host has no tags) opens it; it stays open while the pointer is over the card, and closes shortly after the pointer leaves both the cell and the card, or on Escape or a click elsewhere.
+The card for one host opened from its tag cell: host name and host id, the host's tag list, and the add button while the host has fewer than 10 tags. Hovering or clicking the host's first tag (or the add link when the host has no tags) opens it; it stays open while the pointer is over the card, and closes shortly after the pointer leaves both the cell and the card, or on Escape or a click elsewhere.
 _Avoid_: 关注菜单, 标签对话框
 
 **移除标签 (Detach)**:

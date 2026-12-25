@@ -593,7 +593,7 @@ namespace Hd2Qd.Verify
                 var sorts = pageType.GetField("SortOf", flags).GetValue(null) as Array;
                 var shapeOk = cols.Length == 13 && heads.Length == 13 && aligned.Length == 13
                     && numeric.Length == 13 && sorts != null && sorts.Length == 13 && heads[11] == "col_tag"
-                    && Math.Abs(cols[11] - 0.55) < 0.0001;
+                    && Math.Abs(cols[11] - 0.9) < 0.0001 && Math.Abs(cols[8] - 0.32) < 0.0001;
                 var rowXaml = pageType.GetProperty("Row", flags)?.GetValue(null) as string ?? "";
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
@@ -632,7 +632,12 @@ namespace Hd2Qd.Verify
                     && rowXaml.Contains("Tag='tagadd'") && rowXaml.Contains("{Binding TagMoreText}")
                     && page.Contains("allowInvert: false") && pickerText.Contains("allowInvert && !string.IsNullOrEmpty(invert)")
                     && page.Contains("LastChildFill = false")
-                    && page.Contains("row.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;")
+                    && page.Contains("rowBorder.MouseEnter += (s, e) => edit.Visibility = Visibility.Visible;")
+                    && page.Contains("rowBorder.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;")
+                    && page.Contains("Background = Brushes.Transparent, Child = row")
+                    && page.Contains("OnRowTagAddClick") && page.Contains("Mouse.MouseUpEvent")
+                    && rowXaml.Contains("Tag='tagadd' Text='{Binding TagAddText}'")
+                    && !rowXaml.Contains("<Button Tag='tagadd'") && rowXaml.Contains("TextDecorations")
                     && lineAt > 0 && captureAt > lineAt
                     && page.Contains("Foreground = Theme.B(\"TapeInk\"), Opacity = 0.55");
                 Check("v34/v35 follows and filters",
@@ -3411,7 +3416,8 @@ namespace Hd2Qd.Verify
                     && (string)prop(tagged, "TagMoreText") == "+1" && !(bool)prop(tagged, "TagAdd")
                     && !(bool)prop(tagged, "TagNone") && prop(tagged, "TagBrush") != null;
                 var untaggedOk = !(bool)prop(untagged, "TagShow") && (bool)prop(untagged, "TagAdd")
-                    && !(bool)prop(untagged, "TagNone") && (string)prop(untagged, "TagTip") == Word("tag_add_tip");
+                    && !(bool)prop(untagged, "TagNone") && (string)prop(untagged, "TagTip") == Word("tag_add_tip")
+                    && (string)prop(untagged, "TagAddText") == "＋ " + Word("tag_add_tip");
                 var consoleOk = !(bool)prop(console, "TagShow") && !(bool)prop(console, "TagAdd")
                     && (bool)prop(console, "TagNone") && (string)prop(console, "TagTip") == Word("tag_no_id");
                 Check("followed host row stays clickable", taggedOk && untaggedOk && consoleOk,

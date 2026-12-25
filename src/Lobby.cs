@@ -105,6 +105,7 @@ namespace Hd2Qd.LobbyBrowser
         /// of the rest, a + chip while untagged, or a dash for a host without a stable id.</summary>
         public string TagText { get; set; } = "";
         public string TagMoreText { get; set; } = "";
+        public string TagAddText { get; set; } = "";
         public Brush TagBrush { get; set; }
         public string TagTip { get; set; }
         public bool TagShow { get; set; }
