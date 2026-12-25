@@ -214,7 +214,7 @@
   "tag_edit_duplicate": "A tag with this name already exists",
   "tag_delete": "Delete tag",
   "tag_delete_confirm": "Delete tag “{0}”? It will be removed from {1} hosts and cannot be undone.",
-  "tag_delete_yes": "Delete",
+  "tag_delete_yes": "Confirm delete",
   "tag_export": "Export",
   "tag_import": "Import",
   "tag_export_title": "Export tags",

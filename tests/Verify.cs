@@ -639,7 +639,14 @@ namespace Hd2Qd.Verify
                     && rowXaml.Contains("Tag='tagadd' Text='{Binding TagAddText}'")
                     && !rowXaml.Contains("<Button Tag='tagadd'") && rowXaml.Contains("TextDecorations")
                     && lineAt > 0 && captureAt > lineAt
-                    && page.Contains("Foreground = Theme.B(\"TapeInk\"), Opacity = 0.55");
+                    && page.Contains("Foreground = Theme.B(\"TapeInk\"), Opacity = 0.55")
+                    && page.Contains("remove.Foreground = Theme.B(\"Red\")")
+                    && page.Contains("remove.FontWeight = FontWeights.Bold")
+                    && page.Contains("var deleteArmed = false;") && page.Contains("delete.Style = Theme.S(\"Danger\")")
+                    && !page.Contains("void ShowDelete(")
+                    && rowXaml.Contains("Height='20' HorizontalAlignment='Left'")
+                    && rowXaml.Contains("DataTrigger Binding='{Binding TagMoreText}' Value=''")
+                    && page.Contains("var swatches = new WrapPanel");
                 Check("v34/v35 follows and filters",
                     crossOk && nameOk && shapeOk && wordsOk && goneOk && wired,
                     "cross=" + crossOk + " name=" + zh5b + "/" + en5b + " shape=" + shapeOk
@@ -2677,7 +2684,7 @@ namespace Hd2Qd.Verify
                 var id1 = (string)tagType.GetField("Id", inst).GetValue(t1);
                 var id2 = (string)tagType.GetField("Id", inst).GetValue(t2);
                 var dup = Add(lib, " 好友 ", "green");
-                var paletteOk = palette.SequenceEqual(new[] { "yellow", "blue", "green", "purple", "orange", "teal" })
+                var paletteOk = palette.SequenceEqual(new[] { "yellow", "blue", "green", "purple", "orange", "teal", "red", "pink", "sky", "lime" })
                     && (string)defaultColor.Invoke(null, new object[] { lib }) == "green";
                 var coreOk = id1.Length == 8 && id2.Length == 8 && id1 != id2 && dup == null
                     && (bool)attach.Invoke(null, new object[] { lib, "76561198055677224", id1, null })

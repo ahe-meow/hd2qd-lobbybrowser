@@ -4,7 +4,7 @@ The plugin committed to feature parity with QLongYan's HD2LobbyBrowser through V
 
 ## Decision
 
-- Host tags are a shared library of at most 30 tags. Each tag has a stable id, a unique name (at most 20 characters) and one colour from HD2QD's six-colour group palette. A host has an ordered list of at most 10 tags; the table shows the first tag with a `+N` badge.
+- Host tags are a shared library of at most 30 tags. Each tag has a stable id, a unique name (at most 20 characters) and one colour from HD2QD's ten-colour palette (the six group colours plus red, pink, sky and lime). A host has an ordered list of at most 10 tags; the table shows the first tag with a `+N` badge.
 - Tags live in `tags.json`, using the same schema as the export file. An existing `follows.json` is migrated only after the player confirms; migration converts old preset follow choices and deletes `follows.json`. No follow interface remains.
 - Mission filtering groups hashes by display name and drops the exclude/invert mode. Crossplay becomes a three-state button right of SOS.
 - Strict parity with upstream V34/V35 and the old `follows.json` format is deliberately dropped.

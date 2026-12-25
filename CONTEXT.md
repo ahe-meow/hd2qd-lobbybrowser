@@ -5,7 +5,7 @@ Shared vocabulary for the lobby browser plugin: the host-tag system and the filt
 ## Host tags
 
 **标签 (Tag)**:
-A named, coloured entry in the shared tag library. One tag can be attached to any number of hosts. A tag has a stable identity, a name unique within the library (trimmed, case-insensitive, at most 20 characters) and one colour from the fixed six-colour palette (yellow, blue, green, purple, orange, teal); its name and colour may be changed without affecting host attachments.
+A named, coloured entry in the shared tag library. One tag can be attached to any number of hosts. A tag has a stable identity, a name unique within the library (trimmed, case-insensitive, at most 20 characters) and one colour from the fixed ten-colour palette (yellow, blue, green, purple, orange, teal, red, pink, sky, lime); its name and colour may be changed without affecting host attachments.
 _Avoid_: 关注, 标签位, 分组, 语言标签
 
 **标签库 (Tag library)**:
@@ -13,7 +13,7 @@ The global set of tags shared by every host, capped at 30 tags whether attached 
 _Avoid_: 关注列表, 关注文档
 
 **房主标签列表 (Host's tags)**:
-The ordered tags attached to one host, at most 10. The first tag is shown in the table's tag column as a coloured chip, followed by a +N count of the remaining tags when there is more than one; removing a tag from this list detaches it from that host only, not from the library.
+The ordered tags attached to one host, at most 10. The first tag is shown in the table's tag column as a coloured chip sized to its name (trimmed to the column width), followed by a +N count of the remaining tags when there is more than one; removing a tag from this list detaches it from that host only, not from the library.
 _Avoid_: 关注, 槽位号
 
 **房主标识 (Host id)**:
@@ -25,11 +25,11 @@ The card for one host opened from its tag cell: host name and host id, the host'
 _Avoid_: 关注菜单, 标签对话框
 
 **移除标签 (Detach)**:
-Removing a tag from one host's tag list without deleting the tag from the library. In the tag card the tag's ✕ is faint Tape Ink and two-step: the first click arms it (full Tape Ink), the second click detaches the tag from that host; the card stays open. The armed state resets when the pointer leaves that tag chip, when the card closes, or on Escape.
+Removing a tag from one host's tag list without deleting the tag from the library. In the tag card the tag's ✕ is faint Tape Ink and two-step: the first click arms it (bold red ✕), the second click detaches the tag from that host; the card stays open. The armed state resets when the pointer leaves that tag chip, when the card closes, or on Escape.
 _Avoid_: 删除标签, 取消关注
 
 **删除标签 (Delete tag)**:
-Removing a tag from the shared tag library from the tag filter card's edit panel, after a confirmation that names how many hosts lose it. The tag disappears from every host's tag list and from the include/exclude filter selection.
+Removing a tag from the shared tag library from the tag filter card's edit panel: the Delete button turns into a red Confirm delete button, and a second click deletes the tag; it disappears from every host's tag list and from the include/exclude filter selection.
 _Avoid_: 删除词条, 移除标签
 
 **标签筛选 (Tag filter)**:

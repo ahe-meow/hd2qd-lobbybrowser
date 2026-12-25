@@ -33,8 +33,8 @@ namespace Hd2Qd.LobbyBrowser
         internal const int LibraryMax = 30;
         internal const int HostMax = 10;
         internal const int NameMax = 20;
-        internal static readonly string[] Palette = { "yellow", "blue", "green", "purple", "orange", "teal" };
-        static readonly string[] Hex = { "#FFD23F", "#5AAAFF", "#4CC38A", "#A78BFA", "#F2A65A", "#4FD1C5" };
+        internal static readonly string[] Palette = { "yellow", "blue", "green", "purple", "orange", "teal", "red", "pink", "sky", "lime" };
+        static readonly string[] Hex = { "#FFD23F", "#5AAAFF", "#4CC38A", "#A78BFA", "#F2A65A", "#4FD1C5", "#E5484D", "#F472B6", "#7DD3FC", "#A3E635" };
         static readonly Regex HostIdPattern = new Regex(@"^(\d{5,}|e:[0-9A-Fa-f]{6,})$", RegexOptions.Compiled);
         static readonly Regex TagIdPattern = new Regex(@"^[0-9a-f]{8}$", RegexOptions.Compiled);
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };

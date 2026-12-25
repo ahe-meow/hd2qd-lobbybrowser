@@ -762,8 +762,8 @@ namespace Hd2Qd.LobbyBrowser
                     {
                         // the host's first tag with its palette colour and a +N count of the rest;
                         // an add link while untagged; a dash when the host has no stable id
-                        xaml += "<Grid Grid.Column='11' Margin='0,0,10,0' VerticalAlignment='Center'>" +
-                                "<Button Tag='tag' ToolTip='{Binding TagTip}' Cursor='Hand' HorizontalAlignment='Stretch'>" +
+                        xaml += "<Grid Grid.Column='11' Margin='0,0,4,0' VerticalAlignment='Center'>" +
+                                "<Button Tag='tag' ToolTip='{Binding TagTip}' Cursor='Hand' HorizontalAlignment='Left'>" +
                                 "<Button.Style><Style TargetType='Button'>" +
                                 "<Setter Property='Visibility' Value='Collapsed'/>" +
                                 "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
@@ -774,12 +774,14 @@ namespace Hd2Qd.LobbyBrowser
                                 "</Style></Button.Style>" +
                                 "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>" +
                                 "<Border Grid.Column='0' Background='{Binding TagBrush}' BorderBrush='$TapeInk$' BorderThickness='1'" +
-                                " Padding='5,0' Height='20' HorizontalAlignment='Stretch' VerticalAlignment='Center'>" +
+                                " Padding='5,0' Height='20' HorizontalAlignment='Left' VerticalAlignment='Center'>" +
                                 "<TextBlock Text='{Binding TagText}' FontSize='12' Foreground='$TapeInk$' VerticalAlignment='Center'" +
                                 " TextTrimming='CharacterEllipsis'/></Border>" +
-                                "<TextBlock Grid.Column='1' Text='{Binding TagMoreText}' FontSize='11' VerticalAlignment='Center' Margin='3,0,0,0'>" +
+                                "<TextBlock Grid.Column='1' Text='{Binding TagMoreText}' FontSize='11' VerticalAlignment='Center' Margin='2,0,0,0'>" +
                                 "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='$Muted$'/>" +
-                                "<Style.Triggers><DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding TagMoreText}' Value=''>" +
+                                "<Setter Property='Visibility' Value='Collapsed'/></DataTrigger>" +
+                                "<DataTrigger Binding='{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}' Value='True'>" +
                                 "<Setter Property='Foreground' Value='$TapeInk$'/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>" +
                                 "</Grid></Button>" +
                                 "<TextBlock Tag='tagadd' Text='{Binding TagAddText}' ToolTip='{Binding TagTip}' FontSize='12' VerticalAlignment='Center'>" +
@@ -1459,7 +1461,7 @@ namespace Hd2Qd.LobbyBrowser
             void ShowEdit(Tag tag)
             {
                 var chosen = tag.Color;
-                var swatches = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+                var swatches = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
                 var input = new TextBox
                 {
                     Style = Theme.S("Input"), MaxLength = Tags.NameMax, Tag = Words.Get(_lang, "tag_new_prompt"),
@@ -1479,7 +1481,7 @@ namespace Hd2Qd.LobbyBrowser
                         var c = color;
                         var swatch = new Border
                         {
-                            Width = 26, Height = 26, Background = Tags.Brush(c), Margin = new Thickness(0, 0, 6, 0),
+                            Width = 24, Height = 24, Background = Tags.Brush(c), Margin = new Thickness(0, 0, 4, 4),
                             BorderThickness = new Thickness(2), Cursor = Cursors.Hand,
                             BorderBrush = chosen == c ? Theme.B("Ink") : Theme.B("Grid"),
                         };
@@ -1508,7 +1510,23 @@ namespace Hd2Qd.LobbyBrowser
                     MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
                 };
                 Chrome.Name(delete, Words.Get(_lang, "tag_delete"), "tag_edit_delete");
-                delete.Click += (s, e) => ShowDelete(tag);
+                var deleteArmed = false;
+                delete.Click += (s, e) =>
+                {
+                    if (!deleteArmed)
+                    {
+                        deleteArmed = true;
+                        delete.Content = Words.Get(_lang, "tag_delete_yes");
+                        delete.Style = Theme.S("Danger");
+                        delete.ToolTip = Words.F(_lang, "tag_delete_confirm", tag.Name,
+                            _tags.Hosts.Values.Count(list => list.Contains(tag.Id)));
+                        return;
+                    }
+                    Tags.DeleteTag(_tags, tag.Id);
+                    Persist();
+                    Changed();
+                    ShowList();
+                };
                 void Commit()
                 {
                     var name = input.Text != null ? input.Text.Trim() : "";
@@ -1541,44 +1559,6 @@ namespace Hd2Qd.LobbyBrowser
                 body.Children.Add(footer);
                 input.Loaded += (s, e) => input.Focus();
                 input.Focus();
-            }
-
-            void ShowDelete(Tag tag)
-            {
-                var hosts = _tags.Hosts.Values.Count(list => list.Contains(tag.Id));
-                var cancel = new Button
-                {
-                    Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
-                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
-                };
-                Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "tag_delete_cancel");
-                cancel.Click += (s, e) => ShowList();
-                var confirm = new Button
-                {
-                    Content = Words.Get(_lang, "tag_delete_yes"), Style = Theme.S("Danger"),
-                    MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
-                };
-                Chrome.Name(confirm, Words.Get(_lang, "tag_delete_yes"), "tag_delete_confirm");
-                confirm.Click += (s, e) =>
-                {
-                    Tags.DeleteTag(_tags, tag.Id);
-                    Persist();
-                    Changed();
-                    ShowList();
-                };
-                var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
-                DockPanel.SetDock(confirm, Dock.Right);
-                footer.Children.Add(confirm);
-                DockPanel.SetDock(cancel, Dock.Right);
-                footer.Children.Add(cancel);
-                body.Children.Clear();
-                body.Children.Add(Chrome.Title(Words.Get(_lang, "tag_delete")));
-                body.Children.Add(new TextBlock
-                {
-                    Text = Words.F(_lang, "tag_delete_confirm", tag.Name, hosts), FontSize = 12, Foreground = Theme.B("Muted"),
-                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
-                });
-                body.Children.Add(footer);
             }
 
             void ShowImport(TagLibrary fileLib, int skipped, int truncated)
@@ -1848,6 +1828,8 @@ namespace Hd2Qd.LobbyBrowser
                 if (chip.IsMouseCaptured) return;
                 remove.Visibility = Visibility.Collapsed;
                 armed = false;
+                remove.Foreground = Theme.B("TapeInk");
+                remove.FontWeight = FontWeights.Normal;
                 remove.Opacity = 0.55;
             };
             remove.MouseLeftButtonUp += (s, e) =>
@@ -1856,10 +1838,14 @@ namespace Hd2Qd.LobbyBrowser
                 if (!armed)
                 {
                     armed = true;
+                    remove.Foreground = Theme.B("Red");
+                    remove.FontWeight = FontWeights.Bold;
                     remove.Opacity = 1;
                     return;
                 }
                 armed = false;
+                remove.Foreground = Theme.B("TapeInk");
+                remove.FontWeight = FontWeights.Normal;
                 remove.Opacity = 0.55;
                 if (Tags.Detach(_tags, key, tag.Id)) TagCardSaved();
             };
@@ -1972,7 +1958,7 @@ namespace Hd2Qd.LobbyBrowser
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = candidates,
             });
             var chosen = Tags.DefaultColor(_tags);
-            var swatches = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            var swatches = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             var createRow = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
             var createLabel = new TextBlock { FontSize = 12, Foreground = Theme.B("Ink"), VerticalAlignment = VerticalAlignment.Center };
             var full = new TextBlock
@@ -1994,7 +1980,7 @@ namespace Hd2Qd.LobbyBrowser
                     var c = color;
                     var swatch = new Border
                     {
-                        Width = 22, Height = 22, Background = Tags.Brush(c), Margin = new Thickness(0, 0, 5, 0),
+                        Width = 22, Height = 22, Background = Tags.Brush(c), Margin = new Thickness(0, 0, 4, 4),
                         BorderThickness = new Thickness(2), Cursor = Cursors.Hand,
                         BorderBrush = chosen == c ? Theme.B("Ink") : Theme.B("Grid"),
                     };

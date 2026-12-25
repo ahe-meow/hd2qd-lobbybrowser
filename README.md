@@ -70,8 +70,8 @@ a host's first tag as a coloured chip (with a `+N` count of the remaining tags);
 opens the host's tag card (host name · host id, ordered tag chips, `+` to add). A host with a stable id
 (SteamID64, or `e:` plus the PlayFab entity id for a crossplay lobby whose host is on Steam) can carry up
 to 10 tags from a shared library of at most 30 tags; each tag has a stable id, a unique name (up to 20
-characters) and one of HD2QD's six palette colours, and can be renamed or recoloured in the tag filter
-card. The tag card's ✕ arms on the first click and detaches the tag on the second; dragging reorders a
+characters) and one of HD2QD's ten palette colours (six group colours plus red, pink, sky and lime), and can be renamed or recoloured in the tag filter
+card. The tag card's ✕ arms in bold red on the first click and detaches the tag on the second; dragging reorders a
 host's tags. The **Tags** filter card gives every library tag the tri-state ticks (include, exclude) and
 its count in current results; hovering a row shows ✎ for editing or deleting a tag, and **Export** /
 **Import** read and write a JSON file (`version`, `tags`, `hosts`) with merge-by-name or overwrite. A
@@ -323,7 +323,7 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 上游 V33–V35 增补，关注改为房主标签：**标签**列在「房主」右边，显示房主第一个标签的色块（右侧 `+N`
 为其余标签数）；悬停或点击打开标签卡片（用户名 · 房主标识、按顺序排列的标签色块、`+` 添加）。有稳定 id
 的房主（SteamID64，或跨平台房里房主在 Steam 时的 `e:` + PlayFab 实体 id）最多挂 10 个标签，标签来自最多
-30 个的共享标签库；每个标签有稳定 ID、唯一名称（≤20 字）和 HD2QD 六色色板中的一色，可在标签筛选卡片里改名
+30 个的共享标签库；每个标签有稳定 ID、唯一名称（≤20 字）和十色色板中的一色（原六色加红、粉、天蓝、青柠），可在标签筛选卡片里改名
 改色。卡片里的 ✕ 第一次点击进入待删、第二次点击才从该房主移除；按住拖动可排序。**标签**筛选卡片沿用三态
 勾选（包含 / 排除）并显示当前结果里的房主数；行悬停出现 ✎ 可编辑或删除标签，底部**导出 / 导入**读写 JSON
 文件（`version`、`tags`、`hosts`），可选择按名称合并或覆盖。PS / Xbox 房主没有稳定 id，显示横线。发现旧
