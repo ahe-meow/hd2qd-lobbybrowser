@@ -1809,7 +1809,7 @@ namespace Hd2Qd.LobbyBrowser
             });
             var remove = new TextBlock
             {
-                Text = "✕", FontSize = 11, Foreground = Theme.B("Muted"), VerticalAlignment = VerticalAlignment.Center,
+                Text = "✕", FontSize = 11, Foreground = Theme.B("TapeInk"), Opacity = 0.55, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(4, 0, 1, 0), Visibility = Visibility.Collapsed, Cursor = Cursors.Hand,
             };
             Chrome.Name(remove, Words.Get(_lang, "tag_delete"), "tag_detach_" + tag.Id);
@@ -1822,7 +1822,7 @@ namespace Hd2Qd.LobbyBrowser
                 if (chip.IsMouseCaptured) return;
                 remove.Visibility = Visibility.Collapsed;
                 armed = false;
-                remove.Foreground = Theme.B("Muted");
+                remove.Opacity = 0.55;
             };
             remove.MouseLeftButtonUp += (s, e) =>
             {
@@ -1830,11 +1830,11 @@ namespace Hd2Qd.LobbyBrowser
                 if (!armed)
                 {
                     armed = true;
-                    remove.Foreground = Theme.B("Ink");
+                    remove.Opacity = 1;
                     return;
                 }
                 armed = false;
-                remove.Foreground = Theme.B("Muted");
+                remove.Opacity = 0.55;
                 if (Tags.Detach(_tags, key, tag.Id)) TagCardSaved();
             };
             // drag to reorder inside the card: >4px movement, a ghost chip and a 2px Yellow insertion line
@@ -1849,6 +1849,7 @@ namespace Hd2Qd.LobbyBrowser
                 if (line != null) { overlay.Children.Remove(line); line = null; }
                 chip.Opacity = 1;
                 dragging = false;
+                start = new Point(double.NaN, double.NaN);
                 _tagDragCancel = null;
                 if (chip.IsMouseCaptured) chip.ReleaseMouseCapture();
             }
@@ -1864,9 +1865,9 @@ namespace Hd2Qd.LobbyBrowser
                 var point = e.GetPosition(area);
                 if (!dragging)
                 {
+                    if (double.IsNaN(start.X)) return;
                     if (Math.Abs(point.X - start.X) < 4 && Math.Abs(point.Y - start.Y) < 4) return;
                     dragging = true;
-                    chip.CaptureMouse();
                     ghost = new Border
                     {
                         Background = Tags.Brush(tag.Color), BorderBrush = Theme.B("TapeInk"), BorderThickness = new Thickness(1),
@@ -1878,7 +1879,11 @@ namespace Hd2Qd.LobbyBrowser
                     overlay.Children.Add(line);
                     chip.Opacity = 0.35;
                     _tagDragCancel = Cleanup;
+                    // CaptureMouse synchronises the mouse device and can re-enter this handler,
+                    // so the ghost and line must already exist before it is called.
+                    chip.CaptureMouse();
                 }
+                if (ghost == null || line == null) return;
                 Canvas.SetLeft(ghost, point.X - 20);
                 Canvas.SetTop(ghost, point.Y - 12);
                 // where the chip would land among the other chips (row-major)

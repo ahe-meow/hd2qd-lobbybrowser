@@ -619,6 +619,8 @@ namespace Hd2Qd.Verify
                     "filter_mission_tri_n", "filter_cross_only", "filter_cross_exclude", "cross_pick", "tag_unfollow",
                 };
                 var goneOk = goneKeys.All(k => !enText.Contains("\"" + k + "\"") && !zhText.Contains("\"" + k + "\""));
+                var captureAt = page.IndexOf("chip.CaptureMouse();", StringComparison.Ordinal);
+                var lineAt = page.IndexOf("line = new Border", StringComparison.Ordinal);
                 var wired = page.Contains("void PickTags()") && page.Contains("void OpenTagCard(")
                     && page.Contains("void ShowMigrationPrompt()") && page.Contains("void SyncCrossButton()")
                     && page.Contains("Tags.Matches(_tags, room, _tagSel, _tagEx)")
@@ -630,7 +632,9 @@ namespace Hd2Qd.Verify
                     && rowXaml.Contains("Tag='tagadd'") && rowXaml.Contains("{Binding TagMoreText}")
                     && page.Contains("allowInvert: false") && pickerText.Contains("allowInvert && !string.IsNullOrEmpty(invert)")
                     && page.Contains("LastChildFill = false")
-                    && page.Contains("row.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;");
+                    && page.Contains("row.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;")
+                    && lineAt > 0 && captureAt > lineAt
+                    && page.Contains("Foreground = Theme.B(\"TapeInk\"), Opacity = 0.55");
                 Check("v34/v35 follows and filters",
                     crossOk && nameOk && shapeOk && wordsOk && goneOk && wired,
                     "cross=" + crossOk + " name=" + zh5b + "/" + en5b + " shape=" + shapeOk
