@@ -682,6 +682,554 @@ namespace Hd2Qd.Verify
             }
         }
 
+        /// <summary>PlayFab platform answers: a cached entry carries the host name back to a
+        /// repeat scan, and only a real DataObject maps to a platform, while transient failures
+        /// are left uncached.</summary>
+        static void CheckPlatforms(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            var inst = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var platforms = asm.GetType("Hd2Qd.LobbyBrowser.Platforms");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                var enrich = platforms?.GetMethod("Enrich", flags);
+                var save = platforms?.GetMethod("Save", flags);
+                var load = platforms?.GetMethod("Load", flags);
+                var fromAnswer = platforms?.GetMethod("FromAnswer", flags);
+                if (platforms == null || roomType == null || enrich == null || save == null || load == null)
+                { Check("platform cache keeps the host name", false, "Platforms missing"); return; }
+
+                object RoomWith(string entity, string host, string platform)
+                {
+                    var room = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("HostEntity", inst).SetValue(room, entity);
+                    roomType.GetField("Host", inst).SetValue(room, host);
+                    roomType.GetField("Platform", inst).SetValue(room, platform);
+                    return room;
+                }
+                var listType = typeof(List<>).MakeGenericType(roomType);
+                Func<object, System.Collections.IList> ListOf = one =>
+                {
+                    var list = (System.Collections.IList)Activator.CreateInstance(listType);
+                    list.Add(one);
+                    return list;
+                };
+
+                // a cache written by an earlier scan: the repeat scan must get platform and host back
+                var home = Path.Combine(Home(), "platforms-" + Guid.NewGuid().ToString("N"));
+                var dir = Path.Combine(home, "lobbybrowser");
+                Directory.CreateDirectory(dir);
+                var cachePath = Path.Combine(dir, "platforms.json");
+                File.WriteAllText(cachePath, "{\"ABCDEF1234567890\":{\"at\":" + DateTime.UtcNow.Ticks
+                    + ",\"p\":\"psn\",\"n\":\"ahe-meow\"}}");
+                var hit = RoomWith("ABCDEF1234567890", "", "");
+                var kept = RoomWith("ABCDEF1234567890", "existing", "");
+                enrich.Invoke(null, new object[] { ListOf(hit), "", home });
+                enrich.Invoke(null, new object[] { ListOf(kept), "", home });
+                var hitPlatform = (string)roomType.GetField("Platform", inst).GetValue(hit);
+                var hitHost = (string)roomType.GetField("Host", inst).GetValue(hit);
+                var keptHost = (string)roomType.GetField("Host", inst).GetValue(kept);
+                Check("platform cache keeps the host name",
+                    hitPlatform == "psn" && hitHost == "ahe-meow" && keptHost == "existing",
+                    "platform=" + hitPlatform + " host=" + hitHost + " kept=" + keptHost);
+
+                // Load -> Save must carry the name forward for the next write
+                var reloaded = load.Invoke(null, new object[] { home });
+                save.Invoke(null, new object[] { home, reloaded });
+                var saved = File.ReadAllText(cachePath);
+                Check("platform cache writes the host name back", saved.Contains("\"n\":\"ahe-meow\""), saved);
+
+                if (fromAnswer == null)
+                { Check("unknown or failed PlayFab profile is not PlayStation", false, "Platforms.FromAnswer missing"); return; }
+                Dictionary<string, object> Answer(string kind, string name)
+                {
+                    var objects = new Dictionary<string, object>();
+                    if (kind != null)
+                        objects["testament_backing_platform"] = new Dictionary<string, object> { ["DataObject"] = kind };
+                    if (name != null)
+                        objects["testament_platform_user_name"] = new Dictionary<string, object> { ["DataObject"] = name };
+                    return new Dictionary<string, object>
+                    {
+                        ["data"] = new Dictionary<string, object>
+                        {
+                            ["Profile"] = new Dictionary<string, object> { ["Objects"] = objects },
+                        },
+                    };
+                }
+                Func<int, object, KeyValuePair<string, string>?> Ask = (status, answer) =>
+                {
+                    var raw = fromAnswer.Invoke(null, new object[] { status, answer });
+                    return raw == null ? (KeyValuePair<string, string>?)null : (KeyValuePair<string, string>)raw;
+                };
+                Func<KeyValuePair<string, string>?, string> Show = p =>
+                    p.HasValue ? p.Value.Key + "/" + p.Value.Value : "null";
+                var known = Ask(200, Answer("1", "ahe-meow"));
+                var psn = Ask(200, Answer("0", null));
+                var noPlatform = Ask(200, Answer(null, "ahe-meow"));
+                var noName = Ask(200, Answer("4", null));
+                var notFound = Ask(404, null);
+                var bad = Ask(400, null);
+                var limited = Ask(429, null);
+                var broken = Ask(500, null);
+                var failed = Ask(0, null);
+                var tokenField = platforms.GetField("_token", flags);
+                tokenField.SetValue(null, "tok");
+                var unauth = Ask(401, null);
+                var tokenCleared = !unauth.HasValue && tokenField.GetValue(null) == null;
+                var ok = known.HasValue && known.Value.Key == "steam" && known.Value.Value == "ahe-meow"
+                    && psn.HasValue && psn.Value.Key == "psn" && psn.Value.Value == ""
+                    && noPlatform.HasValue && noPlatform.Value.Key == "" && noPlatform.Value.Value == "ahe-meow"
+                    && noName.HasValue && noName.Value.Key == "xbox" && noName.Value.Value == ""
+                    && notFound.HasValue && notFound.Value.Key == "" && notFound.Value.Value == ""
+                    && !bad.HasValue && !limited.HasValue && !broken.HasValue && !failed.HasValue
+                    && tokenCleared;
+                Check("unknown or failed PlayFab profile is not PlayStation", ok,
+                    "known=" + Show(known) + " psn=" + Show(psn) + " noPlatform=" + Show(noPlatform)
+                    + " noName=" + Show(noName) + " 404=" + Show(notFound) + " 400=" + Show(bad)
+                    + " 429=" + Show(limited) + " 500=" + Show(broken) + " 0=" + Show(failed)
+                    + " tokenCleared=" + tokenCleared);
+            }
+            catch (Exception e)
+            {
+                Check("platform cache keeps the host name", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>The cached PC location is used only while its timestamp is under a week old;
+        /// an older, undated or invalid file is not trusted, and a fresh one is read without any
+        /// network call.</summary>
+        static void CheckLiveLocation(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var live = asm.GetType("Hd2Qd.LobbyBrowser.Live", false);
+                var saved = live?.GetMethod("SavedLocation", flags);
+                var locate = live?.GetMethod("Locate", flags);
+                if (live == null || saved == null || locate == null)
+                {
+                    Check("cached location expires after a week", false, "Live.SavedLocation missing");
+                    return;
+                }
+                var home = Path.Combine(Home(), "location-" + Guid.NewGuid().ToString("N"));
+                var dir = Path.Combine(home, "lobbybrowser");
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, "location.json");
+                var now = DateTime.UtcNow;
+                Func<double, double, long?, string> json = (lat, lon, at) =>
+                    "{\"lat\":" + lat.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ",\"lon\":" + lon.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + (at.HasValue ? ",\"at\":" + at.Value : "") + "}";
+
+                File.WriteAllText(path, json(12.5, 34.5, (now - TimeSpan.FromHours(1)).Ticks));
+                var fresh = (double[])saved.Invoke(null, new object[] { path, now });
+                File.WriteAllText(path, json(12.5, 34.5, (now - TimeSpan.FromDays(8)).Ticks));
+                var stale = (double[])saved.Invoke(null, new object[] { path, now });
+                File.WriteAllText(path, json(12.5, 34.5, null));
+                var undated = (double[])saved.Invoke(null, new object[] { path, now });
+                File.WriteAllText(path, json(95, 34.5, now.Ticks));
+                var outOfRange = (double[])saved.Invoke(null, new object[] { path, now });
+                File.WriteAllText(path, json(12.5, 34.5, now.Ticks));
+                var located = (double[])locate.Invoke(null, new object[] { home });
+                Check("cached location expires after a week",
+                    fresh != null && fresh.Length == 2 && Math.Abs(fresh[0] - 12.5) < 1e-9
+                    && Math.Abs(fresh[1] - 34.5) < 1e-9
+                    && stale == null && undated == null && outOfRange == null
+                    && located != null && located.Length == 2 && Math.Abs(located[0] - 12.5) < 1e-9,
+                    "fresh=" + (fresh == null ? "null" : string.Join(",", fresh))
+                    + " stale=" + (stale != null) + " undated=" + (undated != null)
+                    + " range=" + (outOfRange != null) + " located=" + (located != null));
+            }
+            catch (Exception e)
+            {
+                Check("cached location expires after a week", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>A failed location lookup is remembered for a few minutes: a scan inside that
+        /// window gets null at once instead of waiting on both services again.</summary>
+        static void CheckLiveLocationBackoff(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var live = asm.GetType("Hd2Qd.LobbyBrowser.Live", false);
+                var where = live?.GetMethod("Where", flags);
+                var missUntil = live?.GetField("_missUntil", flags);
+                var here = live?.GetField("_here", flags);
+                if (live == null || where == null || missUntil == null || here == null)
+                {
+                    Check("failed location lookup is remembered", false, "Live._missUntil missing");
+                    return;
+                }
+                var savedHere = here.GetValue(null);
+                var savedMiss = missUntil.GetValue(null);
+                try
+                {
+                    here.SetValue(null, null);
+                    missUntil.SetValue(null, DateTime.UtcNow.AddMinutes(5));
+                    var home = Path.Combine(Home(), "location-empty-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(home);
+                    var started = DateTime.UtcNow;
+                    var missed = (double[])where.Invoke(null, new object[] { home });
+                    var elapsed = (DateTime.UtcNow - started).TotalSeconds;
+                    Check("failed location lookup is remembered", missed == null && elapsed < 1.0,
+                        "missed=" + (missed != null) + " elapsed="
+                        + elapsed.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                }
+                finally
+                {
+                    here.SetValue(null, savedHere);
+                    missUntil.SetValue(null, savedMiss);
+                }
+            }
+            catch (Exception e)
+            {
+                Check("failed location lookup is remembered", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>A failed war-status fetch backs off for a minute, not the five-minute fresh
+        /// window: Fresh stays false after the failure so the next call past the cooldown retries.
+        /// The war id is seeded past int.MaxValue so Fetch loops zero times — no network.</summary>
+        static void CheckWarBackoff(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var war = asm.GetType("Hd2Qd.LobbyBrowser.War", false);
+                var effects = war?.GetMethod("Effects", flags);
+                var fresh = war?.GetMethod("Fresh", flags);
+                var fLoaded = war?.GetField("_loaded", flags);
+                var fAt = war?.GetField("_at", flags);
+                var fUntil = war?.GetField("_until", flags);
+                var fWar = war?.GetField("_war", flags);
+                var fPlanets = war?.GetField("_planets", flags);
+                if (war == null || effects == null || fresh == null || fLoaded == null || fAt == null
+                    || fUntil == null || fWar == null || fPlanets == null)
+                {
+                    Check("war failure backs off a minute, not five", false, "War internals missing");
+                    return;
+                }
+                var savedLoaded = fLoaded.GetValue(null);
+                var savedAt = fAt.GetValue(null);
+                var savedUntil = fUntil.GetValue(null);
+                var savedWar = fWar.GetValue(null);
+                var savedPlanets = fPlanets.GetValue(null);
+                try
+                {
+                    var home = Path.Combine(Home(), "war-fail-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(home);
+                    fLoaded.SetValue(null, false);
+                    fAt.SetValue(null, DateTime.MinValue);
+                    fUntil.SetValue(null, DateTime.MinValue);
+                    fWar.SetValue(null, int.MaxValue);
+                    fPlanets.SetValue(null, new Dictionary<int, List<string>>());
+                    var before = DateTime.UtcNow;
+                    effects.Invoke(null, new object[] { home });
+                    var after = DateTime.UtcNow;
+                    var at = (DateTime)fAt.GetValue(null);
+                    var until = (DateTime)fUntil.GetValue(null);
+                    var freshAfterFailure = (bool)fresh.Invoke(null, new object[] { after });
+                    var waited = (until - after).TotalSeconds;
+                    // once the minute is up, the next call retries instead of serving a 5-minute Fresh
+                    fUntil.SetValue(null, DateTime.UtcNow.AddSeconds(-1));
+                    effects.Invoke(null, new object[] { home });
+                    var retriedUntil = (DateTime)fUntil.GetValue(null);
+                    var retried = retriedUntil > after;
+                    Check("war failure backs off a minute, not five",
+                        !freshAfterFailure && at < before && waited > 50 && waited <= 65 && retried,
+                        "fresh=" + freshAfterFailure + " wait="
+                        + waited.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                        + " retried=" + retried);
+                }
+                finally
+                {
+                    fLoaded.SetValue(null, savedLoaded);
+                    fAt.SetValue(null, savedAt);
+                    fUntil.SetValue(null, savedUntil);
+                    fWar.SetValue(null, savedWar);
+                    fPlanets.SetValue(null, savedPlanets);
+                }
+            }
+            catch (Exception e)
+            {
+                Check("war failure backs off a minute, not five", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>A request with no HTTP answer (timeout, refused, dropped) means the network
+        /// is down and stops the war-id probe; a real HTTP error answer is a reply and keeps the
+        /// probe going. Checked through the pure classifier, so no network call is made.</summary>
+        static void CheckApiStall(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var war = asm.GetType("Hd2Qd.LobbyBrowser.War", false);
+                var classify = war?.GetMethod("NoHttpAnswer", flags);
+                if (classify == null)
+                {
+                    Check("no HTTP answer stops the war-id probe", false, "War.NoHttpAnswer missing");
+                    return;
+                }
+                Func<Exception, bool> ask = e => (bool)classify.Invoke(null, new object[] { e });
+                var timeout = ask(new System.Net.WebException("timed out", System.Net.WebExceptionStatus.Timeout));
+                var refused = ask(new System.Net.WebException("refused", System.Net.WebExceptionStatus.ConnectFailure));
+                var protocol = ask(new System.Net.WebException("not found", null,
+                    System.Net.WebExceptionStatus.ProtocolError, new FakeResponse()));
+                var parse = ask(new FormatException("bad json"));
+                Check("no HTTP answer stops the war-id probe",
+                    timeout && refused && !protocol && !parse,
+                    "timeout=" + timeout + " refused=" + refused + " protocol=" + protocol + " parse=" + parse);
+            }
+            catch (Exception e)
+            {
+                Check("no HTTP answer stops the war-id probe", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        sealed class FakeResponse : System.Net.WebResponse
+        {
+            public override long ContentLength => 0;
+            public override string ContentType => "application/json";
+            public override Uri ResponseUri => new Uri("http://localhost/");
+            public override System.Net.WebHeaderCollection Headers => new System.Net.WebHeaderCollection();
+            public override Stream GetResponseStream() => new MemoryStream();
+        }
+
+        static List<string> _warProbeCalls = new List<string>();
+        static Func<string, KeyValuePair<Dictionary<string, object>, bool>> _warProbe;
+
+        static Dictionary<string, object> WarProbeAnswer(string url, out bool down)
+        {
+            _warProbeCalls.Add(url);
+            var answer = _warProbe(url);
+            down = answer.Value;
+            return answer.Key;
+        }
+
+        /// <summary>A PlayFab backing-platform DataObject that is not an int (text, out of
+        /// range, or an unexpected object) leaves the platform unknown instead of throwing
+        /// out of the parallel profile loop; the host name is still read.</summary>
+        static void CheckPlatformsMalformedKind(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var platforms = asm.GetType("Hd2Qd.LobbyBrowser.Platforms", false);
+                var fromAnswer = platforms?.GetMethod("FromAnswer", flags);
+                if (fromAnswer == null)
+                {
+                    Check("malformed PlayFab platform kind is ignored", false, "Platforms.FromAnswer missing");
+                    return;
+                }
+                Func<object, string> show = value =>
+                {
+                    var objects = new Dictionary<string, object>
+                    {
+                        ["testament_backing_platform"] = new Dictionary<string, object> { ["DataObject"] = value },
+                        ["testament_platform_user_name"] = new Dictionary<string, object> { ["DataObject"] = "ahe-meow" },
+                    };
+                    var answer = new Dictionary<string, object>
+                    {
+                        ["data"] = new Dictionary<string, object>
+                        {
+                            ["Profile"] = new Dictionary<string, object> { ["Objects"] = objects },
+                        },
+                    };
+                    var raw = fromAnswer.Invoke(null, new object[] { 200, answer });
+                    if (raw == null) return "null";
+                    var pair = (KeyValuePair<string, string>)raw;
+                    return pair.Key + "/" + pair.Value;
+                };
+                var text = show("not-a-number");
+                var range = show("99999999999999999999");
+                var obj = show(new Dictionary<string, object>());
+                var ok = text == "/ahe-meow" && range == "/ahe-meow" && obj == "/ahe-meow";
+                Check("malformed PlayFab platform kind is ignored", ok,
+                    "text=" + text + " range=" + range + " obj=" + obj);
+            }
+            catch (Exception e)
+            {
+                Check("malformed PlayFab platform kind is ignored", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>A war-status effect whose planet index is not an int (non-numeric, out of
+        /// range, or an unexpected object) is skipped rather than thrown out of the timer
+        /// callback; the valid effects in the same answer still land in the table.</summary>
+        static void CheckWarMalformedEffect(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var war = asm.GetType("Hd2Qd.LobbyBrowser.War", false);
+                var tables = asm.GetType("Hd2Qd.LobbyBrowser.Tables", false);
+                var fetch = war?.GetMethods(flags).FirstOrDefault(m => m.Name == "Fetch" && m.GetParameters().Length == 3);
+                var delType = war?.GetNestedType("UrlGet", BindingFlags.NonPublic);
+                var fake = typeof(Verify).GetMethod("WarProbeAnswer", BindingFlags.NonPublic | BindingFlags.Static);
+                var effectVariant = tables?.GetField("EffectVariant", flags);
+                var effects = effectVariant?.GetValue(null) as Dictionary<string, string>;
+                var eid = effects != null && effects.Count > 0 ? effects.Keys.First() : null;
+                if (fetch == null || delType == null || fake == null || eid == null)
+                {
+                    Check("malformed war effect index is skipped", false, "War.Fetch/UrlGet seam or effect table missing");
+                    return;
+                }
+                var get = Delegate.CreateDelegate(delType, fake);
+                var list = new List<object>
+                {
+                    new Dictionary<string, object> { ["index"] = 42, ["galacticEffectId"] = eid },
+                    new Dictionary<string, object> { ["index"] = "not-a-number", ["galacticEffectId"] = eid },
+                    new Dictionary<string, object> { ["index"] = "99999999999999999999", ["galacticEffectId"] = eid },
+                    new Dictionary<string, object> { ["index"] = new Dictionary<string, object>(), ["galacticEffectId"] = eid },
+                };
+                var table = new Dictionary<string, object> { ["planetActiveEffects"] = list };
+                _warProbe = url => new KeyValuePair<Dictionary<string, object>, bool>(table, false);
+                _warProbeCalls.Clear();
+                var args = new object[] { 801, 0, get };
+                var result = (Dictionary<int, List<string>>)fetch.Invoke(null, args);
+                var ok = result != null && (int)args[1] == 801 && result.Count == 1
+                    && result.ContainsKey(42) && result[42].Contains(effects[eid]);
+                Check("malformed war effect index is skipped", ok,
+                    "result=" + (result == null ? "null" : string.Join(",", result.Keys)) + " war=" + args[1]);
+            }
+            catch (Exception e)
+            {
+                Check("malformed war effect index is skipped", false, (e.InnerException ?? e).Message);
+            }
+            finally
+            {
+                _warProbe = null;
+                _warProbeCalls.Clear();
+            }
+        }
+
+        /// <summary>The war-id probe stops only when neither endpoint gave any HTTP answer:
+        /// a 404 from one host and a timeout from the other still tries the next war id.</summary>
+        static void CheckWarProbePartialDown(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var war = asm.GetType("Hd2Qd.LobbyBrowser.War", false);
+                var fetch = war?.GetMethods(flags).FirstOrDefault(m => m.Name == "Fetch" && m.GetParameters().Length == 3);
+                var delType = war?.GetNestedType("UrlGet", BindingFlags.NonPublic);
+                var fake = typeof(Verify).GetMethod("WarProbeAnswer", BindingFlags.NonPublic | BindingFlags.Static);
+                if (fetch == null || delType == null || fake == null)
+                {
+                    Check("war probe stops only when both endpoints are down", false, "War.Fetch/UrlGet seam missing");
+                    return;
+                }
+                var get = Delegate.CreateDelegate(delType, fake);
+                var table = new Dictionary<string, object> { ["planetActiveEffects"] = new List<object>() };
+                Func<Dictionary<string, object>, bool, KeyValuePair<Dictionary<string, object>, bool>> ans =
+                    (data, down) => new KeyValuePair<Dictionary<string, object>, bool>(data, down);
+                Func<Func<string, KeyValuePair<Dictionary<string, object>, bool>>, object[]> run = answer =>
+                {
+                    _warProbe = answer;
+                    _warProbeCalls.Clear();
+                    var args = new object[] { 801, 0, get };
+                    var result = (Dictionary<int, List<string>>)fetch.Invoke(null, args);
+                    return new object[] { result, args[1], _warProbeCalls.Count };
+                };
+                Func<string, bool> community = url => url.Contains("helldivers2.dev");
+
+                var partial = run(url =>
+                    url.Contains("/801/status")
+                        ? (community(url) ? ans(null, false) : ans(null, true))
+                        : (community(url) ? ans(table, false) : ans(null, false)));
+                var partialOk = partial[0] != null && (int)partial[1] == 802 && (int)partial[2] == 3;
+
+                var reverse = run(url =>
+                    url.Contains("/801/status")
+                        ? (community(url) ? ans(null, true) : ans(null, false))
+                        : (community(url) ? ans(null, false) : ans(table, false)));
+                var reverseOk = reverse[0] != null && (int)reverse[1] == 802;
+
+                var down = run(url => ans(null, true));
+                var downOk = down[0] == null && (int)down[1] == 0 && (int)down[2] == 2;
+
+                var httpError = run(url =>
+                    url.Contains("/801/status") ? ans(null, false)
+                    : (community(url) ? ans(table, false) : ans(null, false)));
+                var errorOk = httpError[0] != null && (int)httpError[1] == 802 && (int)httpError[2] == 3;
+
+                Check("war probe stops only when both endpoints are down",
+                    partialOk && reverseOk && downOk && errorOk,
+                    "partial=" + partialOk + " reverse=" + reverseOk + " down=" + downOk + " httpError=" + errorOk);
+            }
+            catch (Exception e)
+            {
+                Check("war probe stops only when both endpoints are down", false, (e.InnerException ?? e).Message);
+            }
+            finally
+            {
+                _warProbe = null;
+                _warProbeCalls.Clear();
+            }
+        }
+
+        /// <summary>An empty planet table is retried after 30 seconds like an all-zero one,
+        /// not treated as fresh for the full five minutes.</summary>
+        static void CheckLiveEmptyRetry(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var live = asm.GetType("Hd2Qd.LobbyBrowser.Live", false);
+                var due = live?.GetMethod("Due", flags);
+                var fLoaded = live?.GetField("_loaded", flags);
+                var fAt = live?.GetField("_at", flags);
+                var fUntil = live?.GetField("_until", flags);
+                var fCounts = live?.GetField("_counts", flags);
+                if (due == null || fLoaded == null || fAt == null || fUntil == null || fCounts == null)
+                {
+                    Check("empty planet table retries after 30 seconds", false, "Live.Due internals missing");
+                    return;
+                }
+                var savedLoaded = fLoaded.GetValue(null);
+                var savedAt = fAt.GetValue(null);
+                var savedUntil = fUntil.GetValue(null);
+                var savedCounts = fCounts.GetValue(null);
+                try
+                {
+                    var now = DateTime.UtcNow;
+                    Func<Dictionary<int, int>, double, bool> ask = (counts, age) =>
+                    {
+                        fLoaded.SetValue(null, true);
+                        fUntil.SetValue(null, DateTime.MinValue);
+                        fAt.SetValue(null, now.AddSeconds(-age));
+                        fCounts.SetValue(null, counts);
+                        return (bool)due.Invoke(null, new object[] { now });
+                    };
+                    var emptyEarly = ask(new Dictionary<int, int>(), 10);
+                    var emptyLate = ask(new Dictionary<int, int>(), 40);
+                    var zeroLate = ask(new Dictionary<int, int> { [2] = 0 }, 40);
+                    var positiveLate = ask(new Dictionary<int, int> { [2] = 5 }, 40);
+                    var positiveOld = ask(new Dictionary<int, int> { [2] = 5 }, 301);
+                    var emptyOld = ask(new Dictionary<int, int>(), 301);
+                    Check("empty planet table retries after 30 seconds",
+                        !emptyEarly && emptyLate && zeroLate && !positiveLate && positiveOld && emptyOld,
+                        "empty10=" + emptyEarly + " empty40=" + emptyLate + " zero40=" + zeroLate
+                        + " positive40=" + positiveLate + " positive301=" + positiveOld + " empty301=" + emptyOld);
+                }
+                finally
+                {
+                    fLoaded.SetValue(null, savedLoaded);
+                    fAt.SetValue(null, savedAt);
+                    fUntil.SetValue(null, savedUntil);
+                    fCounts.SetValue(null, savedCounts);
+                }
+            }
+            catch (Exception e)
+            {
+                Check("empty planet table retries after 30 seconds", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         /// <summary>The accelerator adapter is found by its name: the vendor's own (奇游) or a
         /// generic TUN/TAP name, never an ordinary Ethernet/Wi-Fi adapter.</summary>
         static void CheckPingRoute(Assembly asm)
@@ -856,6 +1404,12 @@ namespace Hd2Qd.Verify
             Check(sourceCheck, program.Contains("Arguments = \"--scan\""),
                 program.Contains("Arguments = \"--scan\"") ? "" : "SelfScan's ProcessStartInfo has no Arguments = \"--scan\"");
 
+            const string homeCheck = "stand-alone leaves home to the plugin fallback";
+            var homeLine = program.Split('\n').FirstOrDefault(l => l.Contains("\"home\""));
+            var ownFolder = program.Contains("Environment.GetFolderPath");
+            Check(homeCheck, !ownFolder && (homeLine == null || homeLine.Trim().EndsWith("null,")),
+                "home line=" + (homeLine == null ? "(none)" : homeLine.Trim()) + " ownFolder=" + ownFolder);
+
             const string behaviorCheck = "stand-alone scan refuses a broken request";
             var exe = Path.Combine(Path.GetDirectoryName(dll), "HD2QD.LobbyBrowser.exe");
             if (!File.Exists(exe))
@@ -1015,12 +1569,12 @@ namespace Hd2Qd.Verify
                 Func<ParameterInfo[], int, bool> isBatch = (ps, i) =>
                 {
                     if (ps.Length <= i || !ps[i].ParameterType.IsGenericType
-                        || ps[i].ParameterType.GetGenericTypeDefinition() != typeof(Action<,,>)) return false;
+                        || ps[i].ParameterType.GetGenericTypeDefinition() != typeof(Action<,,,>)) return false;
                     var args = ps[i].ParameterType.GetGenericArguments();
-                    return args.Length == 3 && args[0].IsGenericType
+                    return args.Length == 4 && args[0].IsGenericType
                         && args[0].GetGenericTypeDefinition() == typeof(List<>)
                         && args[0].GetGenericArguments()[0].Name == "Room"
-                        && args[1] == typeof(int) && args[2] == typeof(string);
+                        && args[1] == typeof(int) && args[2] == typeof(string) && args[3] == typeof(string);
                 };
                 var hp = hscan == null ? new ParameterInfo[0] : hscan.GetParameters();
 
@@ -1037,11 +1591,12 @@ namespace Hd2Qd.Verify
                 var scannerSrc = File.Exists(Path.Combine(root, "src", "Scanner.cs"))
                     ? File.ReadAllText(Path.Combine(root, "src", "Scanner.cs")) : "";
 
-                // one Say() sends rooms, planet and selfLobby together as a batch
+                // one Say() sends rooms, planet, selfLobby and the player's own id together as a batch
                 var roomsAt = programSrc.IndexOf("[\"rooms\"]", StringComparison.Ordinal);
                 var window = roomsAt >= 0 && programSrc.Length - roomsAt > 300
                     ? programSrc.Substring(roomsAt, 300) : "";
-                var batchOk = window.Contains("[\"planet\"]") && window.Contains("[\"selfLobby\"]");
+                var batchOk = window.Contains("[\"planet\"]") && window.Contains("[\"selfLobby\"]")
+                    && window.Contains("[\"self\"]");
 
                 // a final branch marks the answer; rooms alone do not
                 var roomsAt2 = helperSrc.IndexOf("TryGetValue(\"rooms\"", StringComparison.Ordinal);
@@ -1174,7 +1729,8 @@ namespace Hd2Qd.Verify
 
                 // the third Scan callback is the per-planet batch, merged inside Refresh
                 var roomsCallback = refresh.Contains("Helper.Scan(") &&
-                    System.Text.RegularExpressions.Regex.IsMatch(refresh, @"\(batch,\s*planet,\s*selfLobby\)\s*=>");
+                    System.Text.RegularExpressions.Regex.IsMatch(refresh, @"\(batch,\s*planet,\s*selfLobby,\s*self\)\s*=>");
+                var selfFromBatch = refresh.Contains("_self = self;");
                 var mergedInRefresh = refresh.Contains("MergeRooms(");
                 var showRowsFlag = pageSrc.Contains("ShowRows(bool incremental");
                 var foundSoFar = en.Contains("\"found_so_far\"") && zh.Contains("\"found_so_far\"");
@@ -1187,10 +1743,10 @@ namespace Hd2Qd.Verify
                 var keepsOnError = !errorBranch.Contains("_rooms = new List<Room>()") &&
                     !errorBranch.Contains("_list.ItemsSource = null");
 
-                var ok = merged && roomsCallback && mergedInRefresh && showRowsFlag && foundSoFar
+                var ok = merged && roomsCallback && selfFromBatch && mergedInRefresh && showRowsFlag && foundSoFar
                     && noFinalReplace && mergesPlatforms && keepsOnError;
                 Check("incremental UI state", ok,
-                    "merge=" + merged + " roomsCallback=" + roomsCallback
+                    "merge=" + merged + " roomsCallback=" + roomsCallback + " selfFromBatch=" + selfFromBatch
                     + " mergedInRefresh=" + mergedInRefresh + " showRowsFlag=" + showRowsFlag
                     + " foundSoFar=" + foundSoFar + " noFinalReplace=" + noFinalReplace
                     + " platforms=" + mergesPlatforms + " keepsOnError=" + keepsOnError);
@@ -1383,7 +1939,7 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>The per-front scan count: persisted, clamped to 3-10, and turned into a
+        /// <summary>The per-front scan count: persisted, clamped to 5-15, and turned into a
         /// rough time estimate that the slider shows while it moves.</summary>
         static void CheckScanSettings(Assembly asm)
         {
@@ -2101,6 +2657,692 @@ namespace Hd2Qd.Verify
                 "en=" + (en == null ? -1 : en.Length) + " zh=" + (zh == null ? -1 : zh.Length));
         }
 
+        /// <summary>A lowercase e: id written into follows.json by hand loads and matches the
+        /// uppercase key a room's host entity produces, for both include and exclude filters.</summary>
+        static void CheckFollowsLowercaseId(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            var inst = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var follows = asm.GetType("Hd2Qd.LobbyBrowser.Follows");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                var load = follows?.GetMethod("Load", flags);
+                var keyOf = follows?.GetMethod("Key", flags);
+                var tagOf = follows?.GetMethod("TagOf", flags);
+                var matches = follows?.GetMethod("Matches", flags);
+                if (follows == null || roomType == null || load == null || keyOf == null || tagOf == null || matches == null)
+                { Check("lowercase e: follow ids match a host", false, "Follows missing"); return; }
+
+                var home = Path.Combine(Home(), "follows-lower-" + Guid.NewGuid().ToString("N"));
+                var dir = Path.Combine(home, "lobbybrowser");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "follows.json"),
+                    "{\"tags\":[\"好友\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"],\"ids\":{\"e:abcdef1234567890\":0}}");
+                var book = load.Invoke(null, new object[] { home });
+
+                var room = Activator.CreateInstance(roomType, true);
+                roomType.GetField("HostId", inst).SetValue(room, "");
+                roomType.GetField("HostEntity", inst).SetValue(room, "ABCDEF1234567890");
+                roomType.GetField("Platform", inst).SetValue(room, "steam");
+                var key = (string)keyOf.Invoke(null, new object[] { room });
+                var tag = (int)tagOf.Invoke(null, new object[] { book, key });
+                var inc = new HashSet<int> { 0 };
+                var exc = new HashSet<int> { 0 };
+                var none = new HashSet<int>();
+                var included = (bool)matches.Invoke(null, new object[] { book, room, inc, none });
+                var excluded = (bool)matches.Invoke(null, new object[] { book, room, none, exc });
+                Check("lowercase e: follow ids match a host",
+                    key == "e:ABCDEF1234567890" && tag == 0 && included && !excluded,
+                    "key=" + key + " tag=" + tag + " included=" + included + " excluded=" + excluded);
+            }
+            catch (Exception e)
+            {
+                Check("lowercase e: follow ids match a host", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>follows.json is edited by hand from the Follow menu: the picker and the tag
+        /// action must reload it before showing or saving, or the next save writes the stale
+        /// in-memory book over the player's edits.</summary>
+        static void CheckFollowsReload(Assembly asm)
+        {
+            try
+            {
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var pick = body(page, "void PickFollows()");
+                var tag = body(page, "void PickFollowTag(");
+                const string reload = "_follows = Follows.Load(_home);";
+                var pickLoad = pick.IndexOf(reload, StringComparison.Ordinal);
+                var pickDress = pick.IndexOf("DressFollows();", StringComparison.Ordinal);
+                var pickShow = pick.IndexOf("Picker.Show(", StringComparison.Ordinal);
+                var tagLoad = tag.IndexOf(reload, StringComparison.Ordinal);
+                var tagDress = tag.IndexOf("DressFollows();", StringComparison.Ordinal);
+                var tagSave = tag.IndexOf("Follows.Save(_home, _follows)", StringComparison.Ordinal);
+                var ok = pickLoad >= 0 && pickDress > pickLoad && pickShow > pickDress
+                    && tagLoad >= 0 && tagDress > tagLoad && tagSave > tagDress;
+                Check("follows reload hand edits before pick and save", ok,
+                    "pick=" + pickLoad + "/" + pickDress + "/" + pickShow
+                    + " tag=" + tagLoad + "/" + tagDress + "/" + tagSave);
+            }
+            catch (Exception e)
+            {
+                Check("follows reload hand edits before pick and save", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Joining with the game closed ends the scan in flight on purpose: StopScan
+        /// must not dispose the process the helper is still reading, and Finish must reset the
+        /// busy state without reporting the deliberate stop as a scan error.</summary>
+        static void CheckDeliberateScanStop(Assembly asm)
+        {
+            try
+            {
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var stopScan = body(page, "void StopScan()");
+                var finish = body(page, "void Finish(");
+                var refresh = body(page, "internal void Refresh()");
+                var field = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage")
+                    ?.GetField("_scanStopped", BindingFlags.NonPublic | BindingFlags.Instance);
+                var noDispose = stopScan.Length > 0 && !stopScan.Contains(".Dispose()");
+                var marksStop = stopScan.Contains("_scanStopped = true;");
+                var finishChecks = finish.IndexOf("if (_scanStopped)", StringComparison.Ordinal);
+                var errorAt = finish.IndexOf("if (result.Error != null)", StringComparison.Ordinal);
+                var busyAt = finish.IndexOf("_busy = false;", StringComparison.Ordinal);
+                var refreshAt = finish.IndexOf("_refresh.IsEnabled = true;", StringComparison.Ordinal);
+                var skipsError = finishChecks >= 0 && errorAt > finishChecks
+                    && busyAt >= 0 && busyAt < finishChecks
+                    && refreshAt >= 0 && refreshAt < finishChecks
+                    && finish.IndexOf("_scanStopped = false;", StringComparison.Ordinal) > finishChecks;
+                var clearsFlag = refresh.Contains("_scanStopped = false;");
+                var ok = field != null && noDispose && marksStop && skipsError && clearsFlag;
+                Check("joining stops the scan without a scan error", ok,
+                    "field=" + (field != null) + " dispose=" + !noDispose + " mark=" + marksStop
+                    + " finish=" + skipsError + " clear=" + clearsFlag);
+            }
+            catch (Exception e)
+            {
+                Check("joining stops the scan without a scan error", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        static object NewLobbyPage(Assembly asm, Type pageType, string home)
+        {
+            var shellType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyShell");
+            var shell = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(shellType);
+            var host = new Dictionary<string, object> { ["lang"] = "en", ["home"] = home };
+            return Activator.CreateInstance(pageType, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                null, new object[] { "en", host, shell }, null);
+        }
+
+        static object FromResult(Type tupleType, object value)
+        {
+            var method = typeof(System.Threading.Tasks.Task).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .First(m => m.Name == "FromResult" && m.IsGenericMethodDefinition);
+            return method.MakeGenericMethod(tupleType).Invoke(null, new[] { value });
+        }
+
+        static object CompletedTask(Type resultType, object result)
+        {
+            var tupleType = typeof(Tuple<,>).MakeGenericType(resultType, typeof(string));
+            var tuple = Activator.CreateInstance(tupleType, new object[] { result, null });
+            return FromResult(tupleType, tuple);
+        }
+
+        static object NullResultTask(Type resultType)
+        {
+            var tupleType = typeof(Tuple<,>).MakeGenericType(resultType, typeof(string));
+            var tuple = Activator.CreateInstance(tupleType, new object[] { null, null });
+            return FromResult(tupleType, tuple);
+        }
+
+        static object FaultedTask(Type resultType)
+        {
+            var tupleType = typeof(Tuple<,>).MakeGenericType(resultType, typeof(string));
+            var tcsType = typeof(System.Threading.Tasks.TaskCompletionSource<>).MakeGenericType(tupleType);
+            var tcs = Activator.CreateInstance(tcsType);
+            tcsType.GetMethod("SetException", new[] { typeof(Exception) }).Invoke(tcs, new object[] { new Exception("boom") });
+            return tcsType.GetProperty("Task").GetValue(tcs);
+        }
+
+        /// <summary>R2-1: joining before the scan child exists still marks the scan stopped and
+        /// keeps Refresh's background task from starting a child. R2-2: a scan that already sent
+        /// its final line still folds its platform/host metadata when Join races Finish, while a
+        /// stopped scan with an error, a fault, or no result keeps the join status.</summary>
+        static void CheckJoinScanRace(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
+                var resultType = asm.GetType("Hd2Qd.LobbyBrowser.ScanResult", false);
+                if (pageType == null || roomType == null || resultType == null)
+                { Check("joining stops a scan before its process starts", false, "LobbyPage/Room/ScanResult missing"); return; }
+
+                var stoppedField = pageType.GetField("_scanStopped", flags);
+                var stopScan = pageType.GetMethod("StopScan", flags);
+                var finish = pageType.GetMethod("Finish", flags);
+                var roomsField = pageType.GetField("_rooms", flags);
+                var statusField = pageType.GetField("_status", flags);
+                var missionsField = pageType.GetField("_missions", flags);
+                if (stoppedField == null || stopScan == null || finish == null || roomsField == null
+                    || statusField == null || missionsField == null)
+                { Check("joining stops a scan before its process starts", false, "page members missing"); return; }
+
+                var home = Path.Combine(Home(), "join-race-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(home);
+
+                // R2-1: no child process yet, StopScan must still mark the scan stopped
+                var page = NewLobbyPage(asm, pageType, home);
+                stopScan.Invoke(page, null);
+                var marked = (bool)stoppedField.GetValue(page);
+                Check("joining stops a scan before its process starts", marked, "scanStopped=" + marked);
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var pageSrc = File.Exists(Path.Combine(root, "src", "BrowserWindow.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "BrowserWindow.cs")) : "";
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var refresh = body(pageSrc, "internal void Refresh()");
+                var helperAt = refresh.IndexOf("Helper.Scan(", StringComparison.Ordinal);
+                var guardAt = helperAt > 0 ? refresh.LastIndexOf("if (_scanStopped)", helperAt, StringComparison.Ordinal) : -1;
+                var callbackAt = helperAt > 0 ? refresh.IndexOf("_scanStopped", helperAt, StringComparison.Ordinal) : -1;
+                Check("refresh starts no scan child after join", guardAt >= 0 && callbackAt > helperAt,
+                    "helper=" + helperAt + " guard=" + guardAt + " callback=" + callbackAt);
+
+                // R2-2: the scan finished before Join stopped it, so Finish must fold its result
+                var page2 = NewLobbyPage(asm, pageType, home + "-2");
+                var room = Activator.CreateInstance(roomType, true);
+                roomType.GetField("Lobby", flags).SetValue(room, 12345UL);
+                roomType.GetField("Privacy", flags).SetValue(room, 0);
+                roomType.GetField("Session", flags).SetValue(room, true);
+                roomType.GetField("Members", flags).SetValue(room, 1);
+                roomType.GetField("Planet", flags).SetValue(room, 1);
+                roomType.GetField("Host", flags).SetValue(room, "");
+                roomType.GetField("Platform", flags).SetValue(room, "");
+                ((System.Collections.IList)roomsField.GetValue(page2)).Add(room);
+                var result = Activator.CreateInstance(resultType, true);
+                var platforms = (System.Collections.IDictionary)resultType.GetField("Platforms", flags).GetValue(result);
+                platforms["12345"] = new Dictionary<string, string> { ["platform"] = "psn", ["host"] = "ahe-meow" };
+                resultType.GetField("Planets", flags).SetValue(result, 7);
+                resultType.GetField("Self", flags).SetValue(result, "76561198055677224");
+                stoppedField.SetValue(page2, true);
+                finish.Invoke(page2, new object[] { CompletedTask(resultType, result), "en" });
+                var platform = Convert.ToString(roomType.GetField("Platform", flags).GetValue(room));
+                var host = Convert.ToString(roomType.GetField("Host", flags).GetValue(room));
+                var scanned = (int)pageType.GetField("_scannedPlanets", flags).GetValue(page2);
+                var self = Convert.ToString(pageType.GetField("_self", flags).GetValue(page2));
+                var status = Convert.ToString(((System.Windows.Controls.TextBlock)statusField.GetValue(page2)).Text) ?? "";
+                Check("finish folds a completed scan after join",
+                    platform == "psn" && host == "ahe-meow" && scanned == 7 && self == "76561198055677224"
+                    && !(bool)stoppedField.GetValue(page2) && status.Contains("7"),
+                    "platform=" + platform + " host=" + host + " planets=" + scanned + " self=" + self + " status=" + status);
+
+                // stopped mid-scan: an error keeps the join status and folds nothing
+                var page3 = NewLobbyPage(asm, pageType, home + "-3");
+                var status3 = (System.Windows.Controls.TextBlock)statusField.GetValue(page3);
+                status3.Text = "joining";
+                var failedResult = Activator.CreateInstance(resultType, true);
+                resultType.GetField("Error", flags).SetValue(failedResult, "helper_stopped");
+                stoppedField.SetValue(page3, true);
+                finish.Invoke(page3, new object[] { CompletedTask(resultType, failedResult), "en" });
+                Check("stopped scan error keeps the join status",
+                    status3.Text == "joining" && !(bool)stoppedField.GetValue(page3), "status=" + status3.Text);
+
+                // a faulted task after a stop is not reported as a scan error
+                var page4 = NewLobbyPage(asm, pageType, home + "-4");
+                var status4 = (System.Windows.Controls.TextBlock)statusField.GetValue(page4);
+                status4.Text = "joining";
+                stoppedField.SetValue(page4, true);
+                finish.Invoke(page4, new object[] { FaultedTask(resultType), "en" });
+                Check("stopped scan fault keeps the join status",
+                    status4.Text == "joining" && !(bool)stoppedField.GetValue(page4), "status=" + status4.Text);
+
+                // stopped before Helper.Scan: no result, no mission filter loss, join status kept
+                var page5 = NewLobbyPage(asm, pageType, home + "-5");
+                var status5 = (System.Windows.Controls.TextBlock)statusField.GetValue(page5);
+                status5.Text = "joining";
+                ((HashSet<string>)missionsField.GetValue(page5)).Add("abc");
+                stoppedField.SetValue(page5, true);
+                finish.Invoke(page5, new object[] { NullResultTask(resultType), "en" });
+                var missionsKept = ((HashSet<string>)missionsField.GetValue(page5)).Contains("abc");
+                Check("stopped pre-scan keeps the join status",
+                    status5.Text == "joining" && missionsKept && !(bool)stoppedField.GetValue(page5),
+                    "status=" + status5.Text + " missions=" + missionsKept);
+            }
+            catch (Exception e)
+            {
+                Check("joining stops a scan before its process starts", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>R5-3: joining while Live.Pick is fetching must stop the refresh before the
+        /// war-effects probe, or a degraded war host keeps the window busy for half a minute.</summary>
+        static void CheckPrefetchStop(Assembly asm)
+        {
+            try
+            {
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var pageSrc = File.Exists(Path.Combine(root, "src", "BrowserWindow.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "BrowserWindow.cs")) : "";
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var refresh = body(pageSrc, "internal void Refresh()");
+                var pickAt = refresh.IndexOf("Live.Pick(", StringComparison.Ordinal);
+                var warAt = refresh.IndexOf("War.Effects(", StringComparison.Ordinal);
+                const string guard = "if (_scanStopped) return Tuple.Create<ScanResult, string>(null, note);";
+                var guardAt = refresh.IndexOf(guard, StringComparison.Ordinal);
+                var ok = pickAt >= 0 && warAt > pickAt && guardAt > pickAt && guardAt < warAt;
+                Check("join during the pre-scan fetch skips war effects", ok,
+                    "pick=" + pickAt + " war=" + warAt + " guard=" + guardAt);
+            }
+            catch (Exception e)
+            {
+                Check("join during the pre-scan fetch skips war effects", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        static string _batchSelf;
+
+        /// <summary>A room batch carries the player's own SteamID too: a crossplay lobby joined
+        /// before the scan finishes needs it for the fallback in the join URI. The helper is
+        /// driven by a fake scan process so the batch parsing is the real code path.</summary>
+        static void CheckBatchCarriesSelf(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var helper = asm.GetType("Hd2Qd.LobbyBrowser.Helper");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                var filtersType = asm.GetType("Hd2Qd.LobbyBrowser.Filters");
+                var scan = helper?.GetMethod("Scan", flags);
+                var launchField = helper?.GetField("Launch", flags);
+                if (helper == null || roomType == null || filtersType == null || scan == null || launchField == null)
+                { Check("room batch carries the player's SteamID", false, "Helper.Scan/Launch missing"); return; }
+                var ps = scan.GetParameters();
+                var callbackType = ps.Length > 5 ? ps[5].ParameterType : null;
+                var args = callbackType != null && callbackType.IsGenericType ? callbackType.GetGenericArguments() : new Type[0];
+                if (args.Length != 4 || args[3] != typeof(string))
+                { Check("room batch carries the player's SteamID", false, "batch callback has " + args.Length + " arguments"); return; }
+
+                var saved = launchField.GetValue(null);
+                _batchSelf = null;
+                try
+                {
+                    launchField.SetValue(null, new Func<string, System.Diagnostics.Process>(request =>
+                    {
+                        var psi = new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = Assembly.GetEntryAssembly().Location,
+                            Arguments = "--fake-scan",
+                            UseShellExecute = false,
+                            RedirectStandardOutput = true,
+                            CreateNoWindow = true,
+                        };
+                        return System.Diagnostics.Process.Start(psi);
+                    }));
+                    var listType = typeof(List<>).MakeGenericType(roomType);
+                    var parameters = new[]
+                    {
+                        System.Linq.Expressions.Expression.Parameter(listType),
+                        System.Linq.Expressions.Expression.Parameter(typeof(int)),
+                        System.Linq.Expressions.Expression.Parameter(typeof(string)),
+                        System.Linq.Expressions.Expression.Parameter(typeof(string)),
+                    };
+                    var capture = System.Linq.Expressions.Expression.Assign(
+                        System.Linq.Expressions.Expression.Field(null,
+                            typeof(Verify).GetField("_batchSelf", BindingFlags.NonPublic | BindingFlags.Static)),
+                        parameters[3]);
+                    var callback = System.Linq.Expressions.Expression.Lambda(callbackType, capture, parameters).Compile();
+                    var filters = Activator.CreateInstance(filtersType, true);
+                    var result = scan.Invoke(null, new object[] { null, filters, "en", null, null, callback, null });
+                    var resultSelf = result == null ? null : Convert.ToString(
+                        result.GetType().GetField("Self", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(result));
+                    const string expected = "76561198055677224";
+                    Check("room batch carries the player's SteamID",
+                        _batchSelf == expected && resultSelf == expected,
+                        "batch=" + _batchSelf + " final=" + resultSelf);
+                }
+                finally
+                {
+                    launchField.SetValue(null, saved);
+                }
+            }
+            catch (Exception e)
+            {
+                Check("room batch carries the player's SteamID", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>The fake scan process for CheckBatchCarriesSelf: one room batch carrying the
+        /// player's id, then the final line, with no Steam session.</summary>
+        static int FakeScan()
+        {
+            Console.Out.WriteLine("{\"ready\":1}");
+            Console.Out.WriteLine("{\"rooms\":[],\"planet\":1,\"selfLobby\":\"\",\"self\":\"76561198055677224\"}");
+            Console.Out.WriteLine("{\"final\":1,\"planets\":1,\"skipped\":0,\"self\":\"76561198055677224\",\"selfLobby\":\"\",\"steamPings\":{},\"platforms\":{},\"error\":null}");
+            Console.Out.Flush();
+            return 0;
+        }
+
+        /// <summary>R3-2: a batch already queued on the dispatcher when Join stops the scan must
+        /// be dropped like the progress callbacks, or it overwrites the join status with the
+        /// found-so-far count.</summary>
+        static void CheckLateBatchAfterStop(Assembly asm)
+        {
+            try
+            {
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var pageSrc = File.Exists(Path.Combine(root, "src", "BrowserWindow.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "BrowserWindow.cs")) : "";
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var refresh = body(pageSrc, "internal void Refresh()");
+                var batchAt = refresh.IndexOf("(batch, planet, selfLobby, self) =>", StringComparison.Ordinal);
+                var actionAt = batchAt >= 0
+                    ? refresh.IndexOf("dispatcher.BeginInvoke((Action)(() =>", batchAt, StringComparison.Ordinal) : -1;
+                var open = actionAt >= 0 ? refresh.IndexOf('{', actionAt) : -1;
+                var inner = "";
+                if (open >= 0)
+                {
+                    var depth = 0;
+                    for (var i = open; i < refresh.Length; i++)
+                    {
+                        if (refresh[i] == '{') depth++;
+                        else if (refresh[i] == '}' && --depth == 0)
+                        {
+                            inner = refresh.Substring(open + 1, i - open - 1);
+                            break;
+                        }
+                    }
+                }
+                const string guard = "if (_closed || _scanStopped) return;";
+                var guardAt = inner.IndexOf(guard, StringComparison.Ordinal);
+                var showAt = inner.IndexOf("ShowRows(true)", StringComparison.Ordinal);
+                var ok = batchAt >= 0 && actionAt > batchAt && guardAt >= 0
+                    && inner.TrimStart().StartsWith(guard, StringComparison.Ordinal)
+                    && showAt > guardAt;
+                Check("late scan batch after join is ignored", ok,
+                    "batch=" + batchAt + " action=" + actionAt + " guard=" + guardAt + " show=" + showAt);
+            }
+            catch (Exception e)
+            {
+                Check("late scan batch after join is ignored", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>R3-4: a followed host's row cell must stay clickable so PickFollowTag's
+        /// Unfollow action can be reached; the follow button stays visible with the slot number.
+        /// A host with no stable id keeps the plain dash, not a button.</summary>
+        static void CheckFollowCellClickable(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
+                var bookType = asm.GetType("Hd2Qd.LobbyBrowser.FollowBook", false);
+                var dress = pageType?.GetMethod("DressFollows", flags);
+                if (pageType == null || roomType == null || bookType == null || dress == null)
+                { Check("followed host row stays clickable", false, "DressFollows missing"); return; }
+
+                var home = Path.Combine(Home(), "follow-dress-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(home);
+                var page = NewLobbyPage(asm, pageType, home);
+                var rooms = (System.Collections.IList)pageType.GetField("_rooms", flags).GetValue(page);
+                Func<string, object> RoomOf = hostId =>
+                {
+                    var room = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("HostId", flags).SetValue(room, hostId);
+                    roomType.GetField("HostEntity", flags).SetValue(room, "");
+                    roomType.GetField("Platform", flags).SetValue(room, hostId == "" ? "psn" : "steam");
+                    rooms.Add(room);
+                    return room;
+                };
+                var followed = RoomOf("76561198055677224");
+                var unfollowed = RoomOf("76561198055677225");
+                var console = RoomOf("");
+                var book = Activator.CreateInstance(bookType, true);
+                var tags = (string[])bookType.GetField("Tags", flags).GetValue(book);
+                var ids = (System.Collections.IDictionary)bookType.GetField("Ids", flags).GetValue(book);
+                tags[1] = "常玩";
+                ids["76561198055677224"] = 1;
+                pageType.GetField("_follows", flags).SetValue(page, book);
+                dress.Invoke(page, null);
+                Func<object, string, string> show = (room, name) =>
+                    Convert.ToString(roomType.GetProperty(name).GetValue(room, null)) ?? "";
+                Func<object, bool> button = room =>
+                    (bool)roomType.GetProperty("FollowButton").GetValue(room, null);
+                var followedOk = button(followed) && show(followed, "FollowText") == "2"
+                    && show(followed, "FollowTip") == "常玩";
+                var unfollowedOk = button(unfollowed) && show(unfollowed, "FollowText") == "Follow";
+                var consoleOk = !button(console) && show(console, "FollowText") == "—";
+                Check("followed host row stays clickable", followedOk && unfollowedOk && consoleOk,
+                    "followed=" + button(followed) + "/" + show(followed, "FollowText") + "/" + show(followed, "FollowTip")
+                    + " unfollowed=" + button(unfollowed) + "/" + show(unfollowed, "FollowText")
+                    + " console=" + button(console) + "/" + show(console, "FollowText"));
+            }
+            catch (Exception e)
+            {
+                Check("followed host row stays clickable", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>R4-1: the random join's sliders must write the chosen age range back to
+        /// _randMin/_randMax, or reopening the panel resets it and a saved preset keeps the old
+        /// range.</summary>
+        static void CheckRandomRangePersists(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
+                var pickRandom = pageType?.GetMethod("PickRandom", flags);
+                var minField = pageType?.GetField("_randMin", flags);
+                var maxField = pageType?.GetField("_randMax", flags);
+                var popupField = pageType?.GetField("_openPopup", flags);
+                if (pageType == null || pickRandom == null || minField == null || maxField == null || popupField == null)
+                { Check("random join range survives reopen and preset", false, "PickRandom/_randMin/_randMax missing"); return; }
+
+                var home = Path.Combine(Home(), "rand-range-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(home);
+                var page = NewLobbyPage(asm, pageType, home);
+                void Collect(DependencyObject node, List<System.Windows.Controls.Slider> found)
+                {
+                    if (node == null) return;
+                    if (node is System.Windows.Controls.Slider slider) found.Add(slider);
+                    if (node is System.Windows.Controls.Panel panel)
+                        foreach (var child in panel.Children.OfType<DependencyObject>()) Collect(child, found);
+                    else if (node is System.Windows.Controls.Decorator decorator) Collect(decorator.Child, found);
+                    else if (node is System.Windows.Controls.ContentControl content) Collect(content.Content as DependencyObject, found);
+                }
+                List<System.Windows.Controls.Slider> Sliders(System.Windows.Controls.Primitives.Popup popup)
+                {
+                    var found = new List<System.Windows.Controls.Slider>();
+                    Collect(popup?.Child, found);
+                    return found;
+                }
+
+                pickRandom.Invoke(page, null);
+                var popup = popupField.GetValue(page) as System.Windows.Controls.Primitives.Popup;
+                var sliders = Sliders(popup);
+                if (sliders.Count != 2) { Check("random join range survives reopen and preset", false, "sliders=" + sliders.Count); return; }
+                sliders[0].Value = 5;
+                sliders[1].Value = 10;
+                var savedMin = (int)minField.GetValue(page);
+                var savedMax = (int)maxField.GetValue(page);
+                popup.IsOpen = false;
+                pickRandom.Invoke(page, null);
+                var reopened = popupField.GetValue(page) as System.Windows.Controls.Primitives.Popup;
+                var again = Sliders(reopened);
+                var shownMin = again.Count == 2 ? (int)again[0].Value : -1;
+                var shownMax = again.Count == 2 ? (int)again[1].Value : -1;
+                reopened.IsOpen = false;
+                Check("random join range survives reopen and preset",
+                    savedMin == 5 && savedMax == 10 && shownMin == 5 && shownMax == 10,
+                    "saved=" + savedMin + "/" + savedMax + " shown=" + shownMin + "/" + shownMax);
+            }
+            catch (Exception e)
+            {
+                Check("random join range survives reopen and preset", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>R4-2: a slow ping task from the previous scan must not rewrite a new scan's
+        /// progress or the join status; Refresh and JoinRoom bump _pingRound so the existing
+        /// round != _pingRound guard drops the stale callback.</summary>
+        static void CheckPingRoundResetOnNewScan(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
+                var roundField = pageType?.GetField("_pingRound", flags);
+                var refresh = pageType?.GetMethod("Refresh", flags);
+                if (pageType == null || roundField == null || refresh == null)
+                { Check("new scan or join drops the old ping task", false, "Refresh/_pingRound missing"); return; }
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var pageSrc = File.Exists(Path.Combine(root, "src", "BrowserWindow.cs"))
+                    ? File.ReadAllText(Path.Combine(root, "src", "BrowserWindow.cs")) : "";
+                Func<string, string, string> body = (src, signature) =>
+                {
+                    var at = src.LastIndexOf(signature, StringComparison.Ordinal);
+                    if (at < 0) return "";
+                    var open = src.IndexOf('{', at);
+                    if (open < 0) return "";
+                    var depth = 0;
+                    for (var i = open; i < src.Length; i++)
+                    {
+                        if (src[i] == '{') depth++;
+                        else if (src[i] == '}' && --depth == 0) return src.Substring(at, i - at + 1);
+                    }
+                    return "";
+                };
+                var joinRoom = body(pageSrc, "void JoinRoom(");
+                var bumpsInJoin = joinRoom.Contains("++_pingRound;") || joinRoom.Contains("_pingRound++;");
+
+                var home = Path.Combine(Home(), "ping-round-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(home);
+                var page = NewLobbyPage(asm, pageType, home);
+                var helper = asm.GetType("Hd2Qd.LobbyBrowser.Helper", false);
+                var launchField = helper?.GetField("Launch", BindingFlags.NonPublic | BindingFlags.Static);
+                var saved = launchField?.GetValue(null);
+                try
+                {
+                    // no scan child to start: Refresh bumps the round, then returns on its early guard
+                    launchField?.SetValue(null, null);
+                    roundField.SetValue(page, 7);
+                    refresh.Invoke(page, null);
+                    var afterRefresh = (int)roundField.GetValue(page);
+                    Check("new scan or join drops the old ping task",
+                        bumpsInJoin && afterRefresh == 8,
+                        "refresh=" + afterRefresh + " joinBump=" + bumpsInJoin);
+                }
+                finally
+                {
+                    launchField?.SetValue(null, saved);
+                }
+            }
+            catch (Exception e)
+            {
+                Check("new scan or join drops the old ping task", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Super Earth (index 0) is not a scan target: it must not be offered in the
+        /// planet picker, where ticking it would silently run a worldwide scan.</summary>
+        static void CheckPlanetPicker(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var tables = asm.GetType("Hd2Qd.LobbyBrowser.Tables");
+                var planets = tables?.GetMethod("Planets", flags);
+                var rowType = asm.GetType("Hd2Qd.LobbyBrowser.PlanetRow");
+                if (tables == null || planets == null || rowType == null)
+                { Check("planet picker skips Super Earth", false, "Tables.Planets missing"); return; }
+                var index = rowType.GetField("Index", BindingFlags.NonPublic | BindingFlags.Instance);
+                var rows = (System.Collections.IList)planets.Invoke(null, new object[] { "en" });
+                var indices = rows.Cast<object>().Select(r => (int)index.GetValue(r)).ToList();
+                Check("planet picker skips Super Earth",
+                    rows.Count > 100 && !indices.Any(i => i <= 0) && indices.Contains(1),
+                    "count=" + rows.Count + " zero=" + indices.Contains(0)
+                    + " min=" + (indices.Count == 0 ? 0 : indices.Min()));
+            }
+            catch (Exception e)
+            {
+                Check("planet picker skips Super Earth", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         static string Home()
         {
             var home = Path.Combine(Path.GetTempPath(), "hd2qd-lobbybrowser-verify");
@@ -2111,6 +3353,7 @@ namespace Hd2Qd.Verify
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Contains("--fake-scan")) return FakeScan();
             var path = Path.GetFullPath(args.Length > 0 ? args[0] : "release/HD2QD.LobbyBrowser.dll");
             var offline = args.Contains("--offline");
             if (args.Contains("--window")) return ShowWindow(path, 55, "window.png");
@@ -2220,7 +3463,27 @@ namespace Hd2Qd.Verify
             CheckPresets(asm);
             CheckRandomJoin(asm);
             CheckV35Features(asm);
+            CheckFollowsLowercaseId(asm);
+            CheckFollowsReload(asm);
+            CheckDeliberateScanStop(asm);
+            CheckJoinScanRace(asm);
+            CheckBatchCarriesSelf(asm);
+            CheckLateBatchAfterStop(asm);
+            CheckPrefetchStop(asm);
+            CheckFollowCellClickable(asm);
+            CheckRandomRangePersists(asm);
+            CheckPingRoundResetOnNewScan(asm);
+            CheckPlatforms(asm);
+            CheckPlatformsMalformedKind(asm);
+            CheckLiveLocation(asm);
+            CheckLiveLocationBackoff(asm);
+            CheckWarBackoff(asm);
+            CheckApiStall(asm);
+            CheckWarProbePartialDown(asm);
+            CheckWarMalformedEffect(asm);
+            CheckLiveEmptyRetry(asm);
             CheckData(asm);
+            CheckPlanetPicker(asm);
             CheckSummary(asm);
             CheckFiles(asm);
             CheckMissionFeature(asm);

@@ -19,7 +19,7 @@ namespace Hd2Qd.LobbyBrowser
         const int SplitAt = 50;           // Steam's hard limit per request
 
         internal static ScanResult Scan(Filters filters, string lang, Action<string> stage, Action<int, int> progress,
-            Action<List<Room>, int, string> rooms)
+            Action<List<Room>, int, string, string> rooms)
         {
             var result = new ScanResult();
             // the planets are named by the caller (the manager reads the game's own table, with
@@ -93,7 +93,7 @@ namespace Hd2Qd.LobbyBrowser
                 matched.Sort((a, b) => a.Members != b.Members ? b.Members.CompareTo(a.Members)
                     : a.Planet != b.Planet ? a.Planet.CompareTo(b.Planet) : b.Difficulty.CompareTo(a.Difficulty));
                 foreach (var r in matched) result.Rooms.Add(r);   // cumulative, for the final summary
-                rooms?.Invoke(matched, planet, selfLobby);
+                rooms?.Invoke(matched, planet, selfLobby, result.Self);
                 if (result.Rooms.Count >= MaxRooms) break;
             }
             // the planets actually scanned: the ones Steam answered, not the ones asked for

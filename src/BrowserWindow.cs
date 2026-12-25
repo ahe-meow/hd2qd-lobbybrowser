@@ -206,6 +206,7 @@ namespace Hd2Qd.LobbyBrowser
         Sort _sort = Sort.Members;
         bool _sortDesc = true;
         bool _busy;
+        volatile bool _scanStopped;            // JoinRoom ended the scan on purpose
         bool _showHint = true;                 // first open: wait for a manual Refresh
         string _note;
         int _skipped;                          // planets Steam never answered, said in the status
@@ -925,6 +926,8 @@ namespace Hd2Qd.LobbyBrowser
                 var lo = (int)minSlider.Value;
                 var hi = (int)maxSlider.Value;
                 RandomJoin.Normalize(ref lo, ref hi);
+                _randMin = lo;
+                _randMax = hi;
                 if (minSlider.Value != lo) minSlider.Value = lo;
                 if (maxSlider.Value != hi) maxSlider.Value = hi;
                 minValue.Text = lo.ToString(CultureInfo.InvariantCulture);
@@ -1129,6 +1132,8 @@ namespace Hd2Qd.LobbyBrowser
         void PickFollows()
         {
             CloseFloats();
+            _follows = Follows.Load(_home);
+            DressFollows();
             var items = Enumerable.Range(0, Follows.TagCount)
                 .Where(i => !string.IsNullOrEmpty(_follows.Tags[i]))
                 .Select(i => new Picker.Item
@@ -1170,6 +1175,8 @@ namespace Hd2Qd.LobbyBrowser
         void PickFollowTag(Room room, FrameworkElement anchor)
         {
             CloseFloats();
+            _follows = Follows.Load(_home);
+            DressFollows();
             var key = Follows.Key(room);
             if (key == "") return;
             var popup = Chrome.Below(anchor);
@@ -1446,7 +1453,7 @@ namespace Hd2Qd.LobbyBrowser
                     continue;
                 }
                 var slot = Follows.TagOf(_follows, key);
-                if (slot >= 0) room.SetFollow((slot + 1).ToString(CultureInfo.InvariantCulture), false, _follows.Tags[slot]);
+                if (slot >= 0) room.SetFollow((slot + 1).ToString(CultureInfo.InvariantCulture), true, _follows.Tags[slot]);
                 else room.SetFollow(Words.Get(_lang, "follow"), true, null);
             }
         }
@@ -2241,6 +2248,7 @@ namespace Hd2Qd.LobbyBrowser
 
         internal void Refresh()
         {
+            _pingRound++;
             if (_busy) return;
             var lang = _lang;
             // No process to scan in: a manager before Quick Deploy 0.27.0 has no run_command.
@@ -2259,6 +2267,7 @@ namespace Hd2Qd.LobbyBrowser
                 return;
             }
             _busy = true;
+            _scanStopped = false;
             _refresh.IsEnabled = false;
             // a new scan empties the table; batches refill it as the scan process reads each planet
             _rooms = new List<Room>();
@@ -2295,6 +2304,8 @@ namespace Hd2Qd.LobbyBrowser
                     filters.Planets.AddRange(targets);
                 }
                 if (_closed) return Tuple.Create(new ScanResult(), note);
+                // a join during the pre-scan fetch has already stopped this refresh: skip the war probe
+                if (_scanStopped) return Tuple.Create<ScanResult, string>(null, note);
                 var basePlanets = filters.Planets.Distinct().Take(45).ToList();
                 // A variant lives on planets, not in lobby data, so its planets are named even
                 // when they are not among the busiest ones picked above. This runs in the
@@ -2304,18 +2315,21 @@ namespace Hd2Qd.LobbyBrowser
                 var extra = Math.Max(0, planets.Count - basePlanets.Count);
                 dispatcher.BeginInvoke((Action)(() =>
                 {
-                    if (_closed) return;
+                    if (_closed || _scanStopped) return;
                     _variantExtra = extra;
                     UpdateFilterLabels();
                     SetProgress("steam", 0, 0, planets, lang);
                 }));
                 if (_closed) return Tuple.Create(new ScanResult(), note);
+                // a join during the fetches above has already stopped this refresh: no scan child
+                if (_scanStopped) return Tuple.Create<ScanResult, string>(null, note);
                 var result = Helper.Scan(_home, filters, lang,
-                    stage => dispatcher.BeginInvoke((Action)(() => { if (!_closed) SetProgress(stage, 0, 0, planets, lang); })),
-                    (done, total) => dispatcher.BeginInvoke((Action)(() => { if (!_closed) AdvanceProgress("scan", done, total, planets, lang); })),
-                    (batch, planet, selfLobby) => dispatcher.BeginInvoke((Action)(() =>
+                    stage => dispatcher.BeginInvoke((Action)(() => { if (!_closed && !_scanStopped) SetProgress(stage, 0, 0, planets, lang); })),
+                    (done, total) => dispatcher.BeginInvoke((Action)(() => { if (!_closed && !_scanStopped) AdvanceProgress("scan", done, total, planets, lang); })),
+                    (batch, planet, selfLobby, self) => dispatcher.BeginInvoke((Action)(() =>
                     {
-                        if (_closed) return;
+                        if (_closed || _scanStopped) return;
+                        if (!string.IsNullOrEmpty(self)) _self = self;
                         // the scan process knows only lobby data: the manager adds the table-derived
                         // map types, the planet-level variants and this language's words
                         var effects = War.Cached();
@@ -2348,7 +2362,7 @@ namespace Hd2Qd.LobbyBrowser
                     p =>
                     {
                         _scanProcess = p;         // Stop() ends this with the tab
-                        if (_closed) { try { p.Kill(); } catch { } }
+                        if (_closed || _scanStopped) { try { p.Kill(); } catch { } }
                     });
                 return Tuple.Create(result, note);
             }).ContinueWith(task => dispatcher.BeginInvoke((Action)(() => Finish(task, lang))));
@@ -2360,6 +2374,13 @@ namespace Hd2Qd.LobbyBrowser
             if (_closed) return;          // the page is gone: its scan was killed with it
             _busy = false;
             _refresh.IsEnabled = true;
+            if (_scanStopped)
+            {
+                _scanStopped = false;
+                // A scan cut short by the join failed or was killed; one that had already sent
+                // its final line still has its metadata to fold.
+                if (task.IsFaulted || task.Result.Item1 == null || task.Result.Item1.Error != null) return;
+            }
             if (task.IsFaulted)
             {
                 SetStatus(task.Exception != null ? task.Exception.GetBaseException().Message : "");
@@ -2482,6 +2503,7 @@ namespace Hd2Qd.LobbyBrowser
         /// ended first: Steam shows that child as the running game and sends the lobby there.</summary>
         void JoinRoom(Room room)
         {
+            _pingRound++;
             var url = JoinLink.Url(room.Lobby, room.HostId, _self);
             var where = room.PlanetText + " · " + room.DifficultyText;
             try
@@ -2504,9 +2526,9 @@ namespace Hd2Qd.LobbyBrowser
         {
             var scan = _scanProcess;
             _scanProcess = null;
+            _scanStopped = true;
             if (scan == null) return;
             try { scan.Kill(); scan.WaitForExit(2000); } catch { }
-            try { scan.Dispose(); } catch { }
         }
 
         /// <summary>Steam was asked to start the game and enter the lobby: say so if it never

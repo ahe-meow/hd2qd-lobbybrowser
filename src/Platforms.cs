@@ -40,6 +40,7 @@ namespace Hd2Qd.LobbyBrowser
         {
             internal DateTime At;
             internal string Platform = "";
+            internal string Name = "";
         }
 
         internal static void Enrich(IList<Room> rooms, string ticket, string home)
@@ -55,6 +56,7 @@ namespace Hd2Qd.LobbyBrowser
                     now - hit.At < TimeSpan.FromSeconds(hit.Platform == "" ? TtlUnknown : TtlKnown))
                 {
                     room.Platform = hit.Platform;
+                    if (room.Host == "" && !string.IsNullOrEmpty(hit.Name)) room.Host = hit.Name;
                     continue;
                 }
                 if (todo.Count < Limit) todo.Add(room);
@@ -70,7 +72,7 @@ namespace Hd2Qd.LobbyBrowser
                 if (DateTime.UtcNow > deadline) return;        // the rest keep their cache for later
                 var info = Profile(room.HostEntity);
                 if (info == null) return;                      // network trouble: ask again next scan
-                found[room.HostEntity] = new Known { At = now, Platform = info.Value.Key };
+                found[room.HostEntity] = new Known { At = now, Platform = info.Value.Key, Name = info.Value.Value };
                 room.Platform = info.Value.Key;
                 if (room.Host == "" && !string.IsNullOrEmpty(info.Value.Value)) room.Host = info.Value.Value;
             });
@@ -98,6 +100,7 @@ namespace Hd2Qd.LobbyBrowser
                     {
                         At = at,
                         Platform = entry.TryGetValue("p", out var platform) ? Convert.ToString(platform) ?? "" : "",
+                        Name = entry.TryGetValue("n", out var name) ? Convert.ToString(name) ?? "" : "",
                     };
                 }
             }
@@ -114,7 +117,10 @@ namespace Hd2Qd.LobbyBrowser
             {
                 var plain = new Dictionary<string, object>();
                 foreach (var pair in cache)
-                    plain[pair.Key] = new Dictionary<string, object> { ["at"] = pair.Value.At.Ticks, ["p"] = pair.Value.Platform };
+                    plain[pair.Key] = new Dictionary<string, object>
+                    {
+                        ["at"] = pair.Value.At.Ticks, ["p"] = pair.Value.Platform, ["n"] = pair.Value.Name,
+                    };
                 Files.SaveText(Files.PathOf(home, "platforms.json"), Json.Serialize(plain));
             }
             catch
@@ -152,22 +158,28 @@ namespace Hd2Qd.LobbyBrowser
         static KeyValuePair<string, string>? Profile(string entity)
         {
             var asked = Ask(entity);
-            if (asked == null) return null;
-            if (asked.Value.Key == 401 || asked.Value.Key == 403)
+            return asked == null ? null : FromAnswer(asked.Value.Key, asked.Value.Value);
+        }
+
+        static KeyValuePair<string, string>? FromAnswer(int status, Dictionary<string, object> answer)
+        {
+            if (status == 401 || status == 403)
             {
                 _token = null;                                        // a stale token: one more try
                 return null;
             }
-            if (asked.Value.Key == 404) return new KeyValuePair<string, string>("", "");
-            var data = asked.Value.Value != null && asked.Value.Value.TryGetValue("data", out var d) ? d as Dictionary<string, object> : null;
+            if (status == 404) return new KeyValuePair<string, string>("", "");
+            if (status != 200) return null;
+            var data = answer != null && answer.TryGetValue("data", out var d) ? d as Dictionary<string, object> : null;
             var profile = data != null && data.TryGetValue("Profile", out var p) ? p as Dictionary<string, object> : null;
             var objects = profile != null && profile.TryGetValue("Objects", out var o) ? o as Dictionary<string, object> : null;
-            var kind = 0;
+            var kind = -1;
             var name = "";
             var platform = objects != null && objects.TryGetValue("testament_backing_platform", out var backing)
                 ? (backing as Dictionary<string, object>) : null;
-            if (platform != null && platform.TryGetValue("DataObject", out var value) && value != null)
-                kind = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+            if (platform != null && platform.TryGetValue("DataObject", out var value) && value != null
+                && int.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                kind = parsed;
             var who = objects != null && objects.TryGetValue("testament_platform_user_name", out var person)
                 ? (person as Dictionary<string, object>) : null;
             if (who != null && who.TryGetValue("DataObject", out var text) && text is string)

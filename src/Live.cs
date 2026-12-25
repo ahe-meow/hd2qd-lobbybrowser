@@ -30,6 +30,8 @@ namespace Hd2Qd.LobbyBrowser
         const int FailedSeconds = 60;        // one failure is not an invitation to retry now
         const int WindowSeconds = 10;        // the API's window, said by its own headers
         const int ZeroRetrySeconds = 30;     // V30: an all-zero table is not "no planets"
+        const int LocationDays = 7;          // a moved PC or new network is noticed within a week
+        const int LocationFailedSeconds = 300; // a blocked lookup is not retried on every scan
 
         static readonly object Gate = new object();       // in-memory state only: never a request
         static readonly object FetchGate = new object();  // one request at a time
@@ -37,6 +39,7 @@ namespace Hd2Qd.LobbyBrowser
         static Dictionary<int, int> _counts = new Dictionary<int, int>();
         static Dictionary<int, string> _fronts = new Dictionary<int, string>();
         static double[] _here;                       // this PC's latitude/longitude, for per-room estimates
+        static DateTime _missUntil = DateTime.MinValue; // failed location lookup: retry after this
         static DateTime _at = DateTime.MinValue;
         static DateTime _until = DateTime.MinValue;
         static bool _loaded;
@@ -63,14 +66,14 @@ namespace Hd2Qd.LobbyBrowser
         }
 
         /// <summary>True when a request is owed: no table yet, one older than five minutes, an
-        /// all-zero one past its retry, and never inside a cooldown. Called under Gate.</summary>
+        /// empty or all-zero one past its retry, and never inside a cooldown. Called under Gate.</summary>
         static bool Due(DateTime now)
         {
             if (now < _until) return false;
             if (!_loaded) return true;
             var age = (now - _at).TotalSeconds;
             if (age >= FreshSeconds) return true;
-            return _counts.Count > 0 && _counts.Values.All(v => v <= 0) && age >= ZeroRetrySeconds;
+            return (_counts.Count == 0 || _counts.Values.All(v => v <= 0)) && age >= ZeroRetrySeconds;
         }
 
         /// <summary>The request itself: serialized by FetchGate, made under neither lock — the
@@ -142,34 +145,35 @@ namespace Hd2Qd.LobbyBrowser
         internal static double[] Where(string home)
         {
             lock (Gate)
+            {
                 if (_here != null) return _here;
+                if (DateTime.UtcNow < _missUntil) return null;
+            }
             lock (FetchGate)
             {
                 lock (Gate)
+                {
                     if (_here != null) return _here;
+                    if (DateTime.UtcNow < _missUntil) return null;
+                }
                 var here = Locate(home);          // two lookups at most, outside both locks
-                if (here == null) return null;
-                lock (Gate) return _here = here;
+                lock (Gate)
+                {
+                    if (here == null)
+                    {
+                        _missUntil = DateTime.UtcNow.AddSeconds(LocationFailedSeconds);
+                        return null;
+                    }
+                    return _here = here;
+                }
             }
         }
 
         static double[] Locate(string home)
         {
             var path = Path.Combine(Files.Folder(home), "location.json");
-            try
-            {
-                if (File.Exists(path))
-                {
-                    var saved = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
-                    if (saved != null && saved.TryGetValue("lat", out var a) && saved.TryGetValue("lon", out var b))
-                    {
-                        var lat = Convert.ToDouble(a, CultureInfo.InvariantCulture);
-                        var lon = Convert.ToDouble(b, CultureInfo.InvariantCulture);
-                        if (Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180) return new[] { lat, lon };
-                    }
-                }
-            }
-            catch { }
+            var saved = SavedLocation(path, DateTime.UtcNow);
+            if (saved != null) return saved;
             foreach (var url in new[] { "https://ipinfo.io/json", "https://ipwho.is/" })
                 try
                 {
@@ -211,6 +215,28 @@ namespace Hd2Qd.LobbyBrowser
                 }
                 catch { }
             return null;
+        }
+
+        /// <summary>The saved coordinates when the file is valid and its timestamp is under a
+        /// week old; null otherwise, so the caller looks them up again.</summary>
+        static double[] SavedLocation(string path, DateTime now)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                var saved = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+                if (saved == null || !saved.TryGetValue("lat", out var a) || !saved.TryGetValue("lon", out var b)
+                    || !saved.TryGetValue("at", out var at)) return null;
+                var ticks = Convert.ToInt64(at, CultureInfo.InvariantCulture);
+                if (now - new DateTime(ticks, DateTimeKind.Utc) >= TimeSpan.FromDays(LocationDays)) return null;
+                var lat = Convert.ToDouble(a, CultureInfo.InvariantCulture);
+                var lon = Convert.ToDouble(b, CultureInfo.InvariantCulture);
+                return Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180 ? new[] { lat, lon } : null;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         static List<int> Choose(List<string> fronts, int total)
@@ -359,7 +385,10 @@ namespace Hd2Qd.LobbyBrowser
                         return read;
                     }
                 }
-                catch { }
+                catch (Exception e)
+                {
+                    if (War.NoHttpAnswer(e)) break;
+                }
             }
             note = Words.Get(lang, "api_official_failed");
             return null;

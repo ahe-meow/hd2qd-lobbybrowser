@@ -282,7 +282,7 @@ namespace Hd2Qd.LobbyBrowser
             foreach (var pair in PlanetName)
             {
                 var name = Planet(pair.Key, lang);
-                if (string.IsNullOrEmpty(name)) continue;
+                if (pair.Key <= 0 || string.IsNullOrEmpty(name)) continue;
                 rows.Add(new PlanetRow
                 {
                     Index = pair.Key,

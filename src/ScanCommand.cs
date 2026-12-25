@@ -67,11 +67,12 @@ namespace Hd2Qd.LobbyBrowser
                 var result = Scanner.Scan(filters, lang,
                     stage => Say(new Dictionary<string, object> { ["stage"] = stage }),
                     (done, total) => Say("{\"progress\":[" + done + "," + total + "]}"),
-                    (batch, planet, selfLobby) => Say(new Dictionary<string, object>
+                    (batch, planet, selfLobby, self) => Say(new Dictionary<string, object>
                     {
                         ["rooms"] = batch.ConvertAll(room => (object)room.ToJson()),
                         ["planet"] = planet,
                         ["selfLobby"] = selfLobby,
+                        ["self"] = self,
                     }));
 
                 // both the PlayFab ticket and Steam's own relay measurements need the session:

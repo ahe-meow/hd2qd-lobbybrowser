@@ -38,7 +38,7 @@ namespace Hd2Qd.LobbyBrowser
         internal static void Warm(string home)
         {
             lock (Gate)
-                if (_warm == null) _warm = new Timer(_ => Effects(home), null, 0, FreshSeconds * 1000);
+                if (_warm == null) _warm = new Timer(_ => { try { Effects(home); } catch { } }, null, 0, FreshSeconds * 1000);
         }
 
         /// <summary>Background callers only: a quick look under Gate, then the request under
@@ -73,7 +73,7 @@ namespace Hd2Qd.LobbyBrowser
                     else
                     {
                         _until = now.AddSeconds(FailedSeconds);
-                        _at = now;               // do not hammer the API on every Refresh
+                        // _at stays old so Fresh() is false and the minute cooldown is what waits
                     }
                     table = _planets;
                     at = _at;
@@ -134,15 +134,32 @@ namespace Hd2Qd.LobbyBrowser
             catch { }
         }
 
+        /// <summary>A request with no HTTP answer at all (timeout, connection failure, dropped
+        /// packet) means the network is down: stop probing the remaining war ids instead of
+        /// waiting out the whole probe. An HTTP error answer is a real reply worth the next id.</summary>
+        internal static bool NoHttpAnswer(Exception e)
+        {
+            var web = e as WebException;
+            return web != null && web.Response == null;
+        }
+
+        internal delegate Dictionary<string, object> UrlGet(string url, out bool down);
+
         /// <summary>The request itself: four war ids at most, the table built in locals. Null when
         /// none answered; the caller commits it under Gate.</summary>
-        static Dictionary<int, List<string>> Fetch(int start, out int war)
+        static Dictionary<int, List<string>> Fetch(int start, out int war) => Fetch(start, out war, Get);
+
+        internal static Dictionary<int, List<string>> Fetch(int start, out int war, UrlGet get)
         {
             war = 0;
             for (var id = start; id < start + 4; id++)
             {
-                var data = Get(string.Format(CultureInfo.InvariantCulture, Community, id))
-                    ?? Get(string.Format(CultureInfo.InvariantCulture, Official, id));
+                var data = get(string.Format(CultureInfo.InvariantCulture, Community, id), out var down);
+                if (data == null)
+                {
+                    data = get(string.Format(CultureInfo.InvariantCulture, Official, id), out var officialDown);
+                    if (data == null && down && officialDown) break;
+                }
                 if (data == null || !data.ContainsKey("planetActiveEffects")) continue;
                 var by = new Dictionary<int, List<string>>();
                 var effects = data["planetActiveEffects"] as System.Collections.IList;
@@ -153,7 +170,7 @@ namespace Hd2Qd.LobbyBrowser
                         if (effect == null || !effect.TryGetValue("index", out var index) || !effect.TryGetValue("galacticEffectId", out var eid)) continue;
                         var key = Tables.VariantKey(Convert.ToString(eid, CultureInfo.InvariantCulture));
                         if (key == null) continue;
-                        var planet = Convert.ToInt32(index, CultureInfo.InvariantCulture);
+                        if (!int.TryParse(Convert.ToString(index, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var planet)) continue;
                         if (!by.TryGetValue(planet, out var list)) by[planet] = list = new List<string>();
                         if (!list.Contains(key)) list.Add(key);
                     }
@@ -163,8 +180,9 @@ namespace Hd2Qd.LobbyBrowser
             return null;
         }
 
-        static Dictionary<string, object> Get(string url)
+        static Dictionary<string, object> Get(string url, out bool down)
         {
+            down = false;
             try
             {
                 var request = (HttpWebRequest)WebRequest.Create(url);
@@ -183,8 +201,9 @@ namespace Hd2Qd.LobbyBrowser
                 using (var reader = new StreamReader(response.GetResponseStream()))
                     return Json.Deserialize<Dictionary<string, object>>(reader.ReadToEnd());
             }
-            catch
+            catch (Exception e)
             {
+                down = NoHttpAnswer(e);
                 return null;
             }
         }

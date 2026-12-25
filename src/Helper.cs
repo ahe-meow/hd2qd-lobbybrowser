@@ -37,7 +37,7 @@ namespace Hd2Qd.LobbyBrowser
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         internal static ScanResult Scan(string home, Filters filters, string lang,
-            Action<string> stage, Action<int, int> progress, Action<List<Room>, int, string> rooms,
+            Action<string> stage, Action<int, int> progress, Action<List<Room>, int, string, string> rooms,
             Action<Process> started = null)
         {
             var result = new ScanResult();
@@ -132,7 +132,8 @@ namespace Hd2Qd.LobbyBrowser
                             }
                         var planet = message.TryGetValue("planet", out var id) && id != null ? Convert.ToInt32(id) : 0;
                         var selfLobby = message.TryGetValue("selfLobby", out var mine) && mine != null ? Convert.ToString(mine) : "";
-                        rooms?.Invoke(parsed, planet, selfLobby);
+                        var self = message.TryGetValue("self", out var me) && me != null ? Convert.ToString(me) : "";
+                        rooms?.Invoke(parsed, planet, selfLobby, self);
                     }
                     else if (message.ContainsKey("final"))
                     {

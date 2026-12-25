@@ -16,7 +16,7 @@ namespace Hd2Qd.LobbyBrowser
     internal sealed class FollowBook
     {
         internal readonly string[] Tags = new string[9];
-        internal readonly Dictionary<string, int> Ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        internal readonly Dictionary<string, int> Ids = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         internal FollowBook()
         {
