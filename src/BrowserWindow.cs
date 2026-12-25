@@ -1369,7 +1369,7 @@ namespace Hd2Qd.LobbyBrowser
                     var edit = new Button
                     {
                         Content = "✎", Style = Theme.S("Ghost"), MinHeight = 22, Width = 26, Padding = new Thickness(0),
-                        FontSize = 12, Margin = new Thickness(0), Visibility = Visibility.Collapsed, Cursor = Cursors.Hand,
+                        FontSize = 12, Margin = new Thickness(0), Visibility = Visibility.Hidden, Cursor = Cursors.Hand,
                         ToolTip = Words.Get(_lang, "tag_edit_title"),
                     };
                     Chrome.Name(edit, Words.Get(_lang, "tag_edit_title"), "tag_edit_" + id);
@@ -1377,7 +1377,7 @@ namespace Hd2Qd.LobbyBrowser
                     Grid.SetColumn(edit, 4);
                     row.Children.Add(edit);
                     row.MouseEnter += (s, e) => edit.Visibility = Visibility.Visible;
-                    row.MouseLeave += (s, e) => edit.Visibility = Visibility.Collapsed;
+                    row.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;
                     list.Children.Add(new Border { Padding = new Thickness(2, 2, 2, 2), Child = row });
                 }
                 if (_tags.Tags.Count == 0)
@@ -1466,13 +1466,13 @@ namespace Hd2Qd.LobbyBrowser
                 var save = new Button
                 {
                     Content = Words.Get(_lang, "mission_name_save"), Style = Theme.S("Primary"),
-                    MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0),
+                    MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
                 };
                 Chrome.Name(save, Words.Get(_lang, "mission_name_save"), "tag_edit_save");
                 var cancel = new Button
                 {
                     Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
-                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
+                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0),
                 };
                 Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "tag_edit_cancel");
                 cancel.Click += (s, e) => ShowList();
@@ -1500,7 +1500,7 @@ namespace Hd2Qd.LobbyBrowser
                     if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
                     else if (e.Key == Key.Escape) { ShowList(); e.Handled = true; }
                 };
-                var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+                var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
                 DockPanel.SetDock(save, Dock.Right);
                 footer.Children.Add(save);
                 DockPanel.SetDock(cancel, Dock.Right);
@@ -1540,7 +1540,7 @@ namespace Hd2Qd.LobbyBrowser
                     Changed();
                     ShowList();
                 };
-                var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+                var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
                 DockPanel.SetDock(confirm, Dock.Right);
                 footer.Children.Add(confirm);
                 DockPanel.SetDock(cancel, Dock.Right);
@@ -1605,7 +1605,7 @@ namespace Hd2Qd.LobbyBrowser
                 var cancel = new Button
                 {
                     Content = Words.Get(_lang, "rand_cancel"), Style = Theme.S("Ghost"),
-                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0),
+                    MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0),
                 };
                 Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "tag_import_cancel");
                 cancel.Click += (s, e) => ShowList();
@@ -2325,7 +2325,7 @@ namespace Hd2Qd.LobbyBrowser
                     foreach (var item in items.Where(i => i.On)) _missions.Add(item.Key);
                     UpdateFilterLabels();
                     ShowRows();
-                }, footer: footer);
+                }, footer: footer, allowInvert: false);
             WatchPopup(_openPopup);
         }
 

@@ -597,6 +597,7 @@ namespace Hd2Qd.Verify
                 var rowXaml = pageType.GetProperty("Row", flags)?.GetValue(null) as string ?? "";
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var pickerText = File.ReadAllText(Path.Combine(root, "Picker.cs"));
                 var enText = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
                 var zhText = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
                 var keys = new[]
@@ -626,7 +627,10 @@ namespace Hd2Qd.Verify
                     && !page.Contains("void PickCross()") && !page.Contains("Follows.")
                     && rowXaml.Contains("{Binding TagText}") && rowXaml.Contains("{Binding TagShow}")
                     && rowXaml.Contains("{Binding TagAdd}") && rowXaml.Contains("Tag='tag'")
-                    && rowXaml.Contains("Tag='tagadd'") && rowXaml.Contains("{Binding TagMoreText}");
+                    && rowXaml.Contains("Tag='tagadd'") && rowXaml.Contains("{Binding TagMoreText}")
+                    && page.Contains("allowInvert: false") && pickerText.Contains("allowInvert && !string.IsNullOrEmpty(invert)")
+                    && page.Contains("LastChildFill = false")
+                    && page.Contains("row.MouseLeave += (s, e) => edit.Visibility = Visibility.Hidden;");
                 Check("v34/v35 follows and filters",
                     crossOk && nameOk && shapeOk && wordsOk && goneOk && wired,
                     "cross=" + crossOk + " name=" + zh5b + "/" + en5b + " shape=" + shapeOk
@@ -3933,7 +3937,18 @@ namespace Hd2Qd.Verify
                 Shot(content, "tags-window.png");
                 pageType.GetMethod("PickTags", flags).Invoke(page, null);
                 var popup = (System.Windows.Controls.Primitives.Popup)pageType.GetField("_openPopup", flags).GetValue(page);
-                if (popup != null && popup.Child is FrameworkElement filterCard) { Shot(filterCard, "tags-filter.png"); popup.IsOpen = false; }
+                if (popup != null && popup.Child is FrameworkElement filterCard)
+                {
+                    Shot(filterCard, "tags-filter.png");
+                    var editBtn = Descendants(filterCard).OfType<System.Windows.Controls.Button>()
+                        .FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "tag_edit_aaaaaaaa");
+                    if (editBtn != null)
+                    {
+                        editBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Shot(filterCard, "tags-filter-edit.png");
+                    }
+                    popup.IsOpen = false;
+                }
                 var tagBtn = Descendants(content).OfType<System.Windows.Controls.Button>()
                     .FirstOrDefault(b => Equals(b.Tag, "tag") && b.DataContext == r1);
                 pageType.GetMethod("OpenTagCard", flags).Invoke(page, new object[] { r1, tagBtn });
