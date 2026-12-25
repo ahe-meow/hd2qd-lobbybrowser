@@ -593,7 +593,7 @@ namespace Hd2Qd.Verify
                 var sorts = pageType.GetField("SortOf", flags).GetValue(null) as Array;
                 var shapeOk = cols.Length == 13 && heads.Length == 13 && aligned.Length == 13
                     && numeric.Length == 13 && sorts != null && sorts.Length == 13 && heads[11] == "col_tag"
-                    && Math.Abs(cols[11] - 0.9) < 0.0001 && Math.Abs(cols[8] - 0.32) < 0.0001;
+                    && Math.Abs(cols[11] - 1.0) < 0.0001 && Math.Abs(cols[8] - 0.32) < 0.0001;
                 var rowXaml = pageType.GetProperty("Row", flags)?.GetValue(null) as string ?? "";
                 var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
                 var page = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
@@ -640,7 +640,8 @@ namespace Hd2Qd.Verify
                     && !rowXaml.Contains("<Button Tag='tagadd'") && rowXaml.Contains("TextDecorations")
                     && lineAt > 0 && captureAt > lineAt
                     && page.Contains("Foreground = Theme.B(\"TapeInk\"), Opacity = 0.55")
-                    && page.Contains("remove.Foreground = Theme.B(\"Red\")")
+                    && !page.Contains("remove.Foreground = Theme.B(\"Red\")")
+                    && page.Contains("remove.FontSize = 14")
                     && page.Contains("remove.FontWeight = FontWeights.Bold")
                     && page.Contains("var deleteArmed = false;") && page.Contains("delete.Style = Theme.S(\"Danger\")")
                     && !page.Contains("void ShowDelete(")

@@ -112,7 +112,7 @@ namespace Hd2Qd.LobbyBrowser
 
         // the table's columns, in the same stars in the header and in every row
         // the front column carries the variant names under the front, so it needs room
-        static readonly double[] Columns = { 1.2, 1.2, 0.6, 0.54, 1.15, 0.55, 0.5, 0.55, 0.32, 0.6, 0.85, 0.9, 0.48 };
+        static readonly double[] Columns = { 1.2, 1.15, 0.6, 0.54, 1.1, 0.55, 0.5, 0.55, 0.32, 0.6, 0.85, 1.0, 0.48 };
         static readonly string[] Heads = { "col_planet", "col_front", "col_diff", "col_members", "col_mission", "col_priv", "col_platform", "col_region", "col_sos", "col_ping", "col_host", "col_tag", "col_age" };
         static readonly bool[] AlignRight = { false, false, false, true, false, false, false, false, false, true, false, false, true };
         static readonly bool[] Numeric = { false, false, false, true, false, false, false, false, false, true, false, false, true };
@@ -775,7 +775,7 @@ namespace Hd2Qd.LobbyBrowser
                                 "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>" +
                                 "<Border Grid.Column='0' Background='{Binding TagBrush}' BorderBrush='$TapeInk$' BorderThickness='1'" +
                                 " Padding='5,0' Height='20' HorizontalAlignment='Left' VerticalAlignment='Center'>" +
-                                "<TextBlock Text='{Binding TagText}' FontSize='12' Foreground='$TapeInk$' VerticalAlignment='Center'" +
+                                "<TextBlock Text='{Binding TagText}' FontSize='12' Foreground='$TapeInk$' Margin='0' VerticalAlignment='Center'" +
                                 " TextTrimming='CharacterEllipsis'/></Border>" +
                                 "<TextBlock Grid.Column='1' Text='{Binding TagMoreText}' FontSize='11' VerticalAlignment='Center' Margin='2,0,0,0'>" +
                                 "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='$Muted$'/>" +
@@ -1828,7 +1828,7 @@ namespace Hd2Qd.LobbyBrowser
                 if (chip.IsMouseCaptured) return;
                 remove.Visibility = Visibility.Collapsed;
                 armed = false;
-                remove.Foreground = Theme.B("TapeInk");
+                remove.FontSize = 11;
                 remove.FontWeight = FontWeights.Normal;
                 remove.Opacity = 0.55;
             };
@@ -1838,13 +1838,13 @@ namespace Hd2Qd.LobbyBrowser
                 if (!armed)
                 {
                     armed = true;
-                    remove.Foreground = Theme.B("Red");
+                    remove.FontSize = 14;
                     remove.FontWeight = FontWeights.Bold;
                     remove.Opacity = 1;
                     return;
                 }
                 armed = false;
-                remove.Foreground = Theme.B("TapeInk");
+                remove.FontSize = 11;
                 remove.FontWeight = FontWeights.Normal;
                 remove.Opacity = 0.55;
                 if (Tags.Detach(_tags, key, tag.Id)) TagCardSaved();

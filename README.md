@@ -71,7 +71,7 @@ opens the host's tag card (host name · host id, ordered tag chips, `+` to add).
 (SteamID64, or `e:` plus the PlayFab entity id for a crossplay lobby whose host is on Steam) can carry up
 to 10 tags from a shared library of at most 30 tags; each tag has a stable id, a unique name (up to 20
 characters) and one of HD2QD's ten palette colours (six group colours plus red, pink, sky and lime), and can be renamed or recoloured in the tag filter
-card. The tag card's ✕ arms in bold red on the first click and detaches the tag on the second; dragging reorders a
+card. The tag card's ✕ arms in a larger bold ✕ on the first click and detaches the tag on the second; dragging reorders a
 host's tags. The **Tags** filter card gives every library tag the tri-state ticks (include, exclude) and
 its count in current results; hovering a row shows ✎ for editing or deleting a tag, and **Export** /
 **Import** read and write a JSON file (`version`, `tags`, `hosts`) with merge-by-name or overwrite. A

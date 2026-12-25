@@ -25,7 +25,7 @@ The card for one host opened from its tag cell: host name and host id, the host'
 _Avoid_: 关注菜单, 标签对话框
 
 **移除标签 (Detach)**:
-Removing a tag from one host's tag list without deleting the tag from the library. In the tag card the tag's ✕ is faint Tape Ink and two-step: the first click arms it (bold red ✕), the second click detaches the tag from that host; the card stays open. The armed state resets when the pointer leaves that tag chip, when the card closes, or on Escape.
+Removing a tag from one host's tag list without deleting the tag from the library. In the tag card the tag's ✕ is faint Tape Ink and two-step: the first click arms it (larger bold Tape Ink ✕), the second click detaches the tag from that host; the card stays open. The armed state resets when the pointer leaves that tag chip, when the card closes, or on Escape.
 _Avoid_: 删除标签, 取消关注
 
 **删除标签 (Delete tag)**:
