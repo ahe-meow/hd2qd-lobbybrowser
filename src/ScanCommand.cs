@@ -64,37 +64,53 @@ namespace Hd2Qd.LobbyBrowser
                 // said at once: a process that stops here was ended from outside (Steam's Stop),
                 // which is not the same as one that never started
                 Say(new Dictionary<string, object> { ["ready"] = 1 });
+                // take the ticket while the Steam session is up, then let PlayFab lookups run in
+                // the background while the scan keeps reading planets
+                Steam.Get();
+                var ticket = Steam.Ticket();
+                var enricher = new Platforms.Enricher(ticket, home, updates =>
+                    Say(new Dictionary<string, object> { ["updates"] = updates }));
+                enricher.Start();
                 var result = Scanner.Scan(filters, lang,
                     stage => Say(new Dictionary<string, object> { ["stage"] = stage }),
                     (done, total) => Say("{\"progress\":[" + done + "," + total + "]}"),
-                    (batch, planet, selfLobby, self) => Say(new Dictionary<string, object>
+                    (batch, planet, selfLobby, self) =>
                     {
-                        ["rooms"] = batch.ConvertAll(room => (object)room.ToJson()),
-                        ["planet"] = planet,
-                        ["selfLobby"] = selfLobby,
-                        ["self"] = self,
-                    }));
+                        enricher.ApplyCached(batch);
+                        foreach (var room in batch) room.Dress(lang);
+                        enricher.Track(batch);
+                        Say(new Dictionary<string, object>
+                        {
+                            ["rooms"] = batch.ConvertAll(room => (object)room.ToJson()),
+                            ["planet"] = planet,
+                            ["selfLobby"] = selfLobby,
+                            ["self"] = self,
+                        });
+                    });
 
-                // both the PlayFab ticket and Steam's own relay measurements need the session:
-                // take them now, then close Steam so the seconds it counts as game time stay short
-                var ticket = Steam.Ticket();
+                // names filled by the pre-stop retry pass go out before the slower tail stages
+                foreach (var room in result.Rooms) enricher.QueueUpdateFor(room);
+                enricher.Flush();
+
                 // V28: rich presence is only readable while the Steam session is up; read it
-                // before Stop along with the ticket and the relay pings.
+                // before Stop along with the relay pings.
                 var selfLobby = Steam.SelfLobby();
                 Say(new Dictionary<string, object> { ["stage"] = "pings" });
                 var pings = Steam.RegionPings();
                 Steam.Stop();
                 Say(new Dictionary<string, object> { ["stage"] = "platforms" });
-                Platforms.Enrich(result.Rooms, ticket, home);
+                enricher.Finish(5);
+                foreach (var room in result.Rooms) room.HostResolved = true;
 
                 // the rooms have already gone out per planet; the last line carries the metadata
-                // and the per-lobby platform/host map instead of repeating every room
+                // and the full per-lobby platform/host map as the final reconciliation
                 var platforms = new Dictionary<string, Dictionary<string, string>>();
                 foreach (var room in result.Rooms)
                     platforms[room.Lobby.ToString(CultureInfo.InvariantCulture)] = new Dictionary<string, string>
                     {
                         ["platform"] = room.Platform ?? "",
                         ["host"] = room.Host ?? "",
+                        ["resolved"] = "1",
                     };
 
                 Say(new Dictionary<string, object>
@@ -126,13 +142,18 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
+        static readonly object OutLock = new object();
+
         static void Say(Dictionary<string, object> message) => Say(Json.Serialize(message));
 
         /// <summary>One line, flushed at once: the manager reads the pipe while this runs.</summary>
         static void Say(string line)
         {
-            Console.Out.WriteLine(line);
-            Console.Out.Flush();
+            lock (OutLock)
+            {
+                Console.Out.WriteLine(line);
+                Console.Out.Flush();
+            }
         }
     }
 }

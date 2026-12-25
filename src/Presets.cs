@@ -21,6 +21,7 @@ namespace Hd2Qd.LobbyBrowser
         internal List<string> Vars = new List<string>();
         internal List<string> VarExcludes = new List<string>();
         internal List<string> Regions = new List<string>();
+        internal List<string> Platforms = new List<string>();
         internal bool PublicOnly = true;
         internal bool HideNoSession = true;
         internal bool HideFull;
@@ -52,6 +53,7 @@ namespace Hd2Qd.LobbyBrowser
             ["vars"] = new List<object>(Vars),
             ["varExcludes"] = new List<object>(VarExcludes),
             ["regions"] = new List<object>(Regions),
+            ["platforms"] = new List<object>(Platforms),
             ["publicOnly"] = PublicOnly,
             ["hideNoSession"] = HideNoSession,
             ["hideFull"] = HideFull,
@@ -79,16 +81,19 @@ namespace Hd2Qd.LobbyBrowser
                         : preset.Difficulties;
                     foreach (var v in entries) if (v != null) target.Add(Convert.ToInt32(v));
                 }
-            foreach (var key in new[] { "vars", "varExcludes", "regions", "missionNames", "tagIncludes", "tagExcludes" })
+            foreach (var key in new[] { "vars", "varExcludes", "regions", "platforms", "missionNames", "tagIncludes", "tagExcludes" })
                 if (d.TryGetValue(key, out var values) && values is System.Collections.IList entries)
                 {
                     var target = key == "vars" ? preset.Vars
                         : key == "varExcludes" ? preset.VarExcludes
                         : key == "regions" ? preset.Regions
+                        : key == "platforms" ? preset.Platforms
                         : key == "missionNames" ? preset.MissionNames
                         : key == "tagIncludes" ? preset.TagIncludes
                         : preset.TagExcludes;
-                    foreach (var v in entries) if (v is string s && s != "") target.Add(s);
+                    foreach (var v in entries)
+                        if (v is string s && s != "" && (key != "platforms" || s == "steam" || s == "psn" || s == "xbox" || s == "unknown"))
+                            target.Add(s);
                 }
             // older files: follow slots and mission hashes; resolved by Presets.Resolve
             foreach (var key in new[] { "followTags", "followTagExcludes" })

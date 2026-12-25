@@ -127,12 +127,14 @@ namespace Hd2Qd.Verify
                 var tagExField = type.GetField("TagExcludes", BindingFlags.NonPublic | BindingFlags.Instance);
                 var missionNamesField = type.GetField("MissionNames", BindingFlags.NonPublic | BindingFlags.Instance);
                 var crossField = type.GetField("Cross", BindingFlags.NonPublic | BindingFlags.Instance);
+                var platformsField = type.GetField("Platforms", BindingFlags.NonPublic | BindingFlags.Instance);
                 var randMinField = type.GetField("RandMin", BindingFlags.NonPublic | BindingFlags.Instance);
                 var randMaxField = type.GetField("RandMax", BindingFlags.NonPublic | BindingFlags.Instance);
                 if (mapExField != null) ((System.Collections.IList)mapExField.GetValue(one)).Add(3);
                 if (varExField != null) ((System.Collections.IList)varExField.GetValue(one)).Add("jet");
                 if (tagIncField != null) ((System.Collections.IList)tagIncField.GetValue(one)).Add("a1b2c3d4");
                 if (tagExField != null) ((System.Collections.IList)tagExField.GetValue(one)).Add("e5f6a7b8");
+                if (platformsField != null) { ((System.Collections.IList)platformsField.GetValue(one)).Add("steam"); ((System.Collections.IList)platformsField.GetValue(one)).Add("unknown"); }
                 crossField?.SetValue(one, "only");
                 randMinField?.SetValue(one, 5);
                 randMaxField?.SetValue(one, 30);
@@ -169,19 +171,24 @@ namespace Hd2Qd.Verify
                 var savedTagEx = first != null && tagExField != null
                     ? ((System.Collections.IList)tagExField.GetValue(first)).Cast<object>().ToArray() : new object[0];
                 var savedCross = first != null && crossField != null ? (string)crossField.GetValue(first) : null;
+                var savedPlatforms = first != null && platformsField != null
+                    ? ((System.Collections.IList)platformsField.GetValue(first)).Cast<object>().ToArray() : new object[0];
                 var v35Preset = savedMissionNames.SequenceEqual(new object[] { "传播民主" })
                     && savedTagInc.SequenceEqual(new object[] { "a1b2c3d4" })
                     && savedTagEx.SequenceEqual(new object[] { "e5f6a7b8" })
+                    && savedPlatforms.SequenceEqual(new object[] { "steam", "unknown" })
                     && savedCross == "only";
                 var fromJson = type.GetMethod("FromJson", BindingFlags.NonPublic | BindingFlags.Static);
                 var legacy = fromJson?.Invoke(null, new object[] { new Dictionary<string, object> { ["name"] = "old" } });
+                var legacyPlatforms = legacy != null && platformsField != null
+                    ? ((System.Collections.IList)platformsField.GetValue(legacy)).Count : -1;
                 var legacyMin = legacy != null && randMinField != null ? (int)randMinField.GetValue(legacy) : -1;
                 var legacyMax = legacy != null && randMaxField != null ? (int)randMaxField.GetValue(legacy) : -1;
                 var legacyCross = legacy != null && crossField != null ? (string)crossField.GetValue(legacy) : null;
                 Check("presets round trip", saved == null && back != null && back.Count == 2 && name == "深夜刷样本"
                     && difficulty == 7 && planets == 1 && regionCount == 2 && sos && triPreset
                     && randMin == 5 && randMax == 30 && legacyMin == 1 && legacyMax == 15
-                    && v35Preset && legacyCross == "",
+                    && v35Preset && legacyCross == "" && legacyPlatforms == 0,
                     "saved=" + (saved ?? "ok") + " count=" + (back == null ? -1 : back.Count) + " tri=" + triPreset
                     + " rand=" + randMin + "/" + randMax + " legacy=" + legacyMin + "/" + legacyMax
                     + " v35=" + v35Preset + " legacyCross=" + (legacyCross ?? "null"));
@@ -1627,7 +1634,7 @@ namespace Hd2Qd.Verify
                         && Convert.ToString(entry["host"]) == "ahe-meow";
                 }
 
-                var ok = hp.Length == 7 && isBatch(hp, 5)
+                var ok = hp.Length == 8 && isBatch(hp, 5)
                     && sp.Length == 5 && isBatch(sp, 4)
                     && platforms != null && platforms.FieldType == typeof(Dictionary<string, Dictionary<string, string>>)
                     && programSrc.Contains("[\"final\"]") && programSrc.Contains("[\"platforms\"]") && batchOk
@@ -1833,7 +1840,7 @@ namespace Hd2Qd.Verify
                 var bytes = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(asm.Location), "HD2QD.LobbyBrowser.dll"));
                 var symbols = System.Text.Encoding.Unicode.GetString(bytes)
                     + System.Text.Encoding.Unicode.GetString(bytes, 1, bytes.Length - 1);
-                Check("helper carries stage events", scan != null && scan.GetParameters().Length == 7
+                Check("helper carries stage events", scan != null && scan.GetParameters().Length == 8
                     && symbols.Contains("stage"),
                     "params=" + (scan == null ? -1 : scan.GetParameters().Length));
             }
@@ -3291,7 +3298,7 @@ namespace Hd2Qd.Verify
                         parameters[3]);
                     var callback = System.Linq.Expressions.Expression.Lambda(callbackType, capture, parameters).Compile();
                     var filters = Activator.CreateInstance(filtersType, true);
-                    var result = scan.Invoke(null, new object[] { null, filters, "en", null, null, callback, null });
+                    var result = scan.Invoke(null, new object[] { null, filters, "en", null, null, callback, null, null });
                     var resultSelf = result == null ? null : Convert.ToString(
                         result.GetType().GetField("Self", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(result));
                     const string expected = "76561198055677224";
@@ -3384,7 +3391,6 @@ namespace Hd2Qd.Verify
         static void CheckFollowCellClickable(Assembly asm)
         {
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-            var statics = BindingFlags.NonPublic | BindingFlags.Static;
             try
             {
                 var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
@@ -3410,6 +3416,7 @@ namespace Hd2Qd.Verify
                     roomType.GetField("HostId", flags).SetValue(room, hostId);
                     roomType.GetField("HostEntity", flags).SetValue(room, "");
                     roomType.GetField("Platform", flags).SetValue(room, hostId == "" ? "psn" : "steam");
+                    roomType.GetField("HostResolved", flags).SetValue(room, hostId != "");
                     rooms.Add(room);
                     return room;
                 };
@@ -3592,6 +3599,234 @@ namespace Hd2Qd.Verify
             return home;
         }
 
+        /// <summary>Platform filter is a local row filter with Steam/PSN/Xbox/Unknown; crossplay
+        /// exclude forces Steam + Unknown and disables the button, then restores the choice.</summary>
+        static void CheckPlatformFilter(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                if (pageType == null || roomType == null)
+                { Check("platform filter is local and unknown-aware", false, "LobbyPage/Room missing"); return; }
+                var home = Path.Combine(Home(), "platform-filter-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(home);
+                var page = NewLobbyPage(asm, pageType, home);
+                var rooms = (System.Collections.IList)pageType.GetField("_rooms", flags).GetValue(page);
+                Func<string, object> RoomOf = plat =>
+                {
+                    var r = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("Platform", flags).SetValue(r, plat);
+                    rooms.Add(r);
+                    return r;
+                };
+                var steam = RoomOf("steam");
+                var psn = RoomOf("psn");
+                var xbox = RoomOf("xbox");
+                var unknown = RoomOf("");
+                var matches = pageType.GetMethod("MatchesPlatform", flags);
+                Func<object, bool> M = r => (bool)matches.Invoke(page, new object[] { r });
+                var platforms = pageType.GetField("_platforms", flags).GetValue(page);
+                var add = platforms.GetType().GetMethod("Add");
+                var clear = platforms.GetType().GetMethod("Clear");
+                var noneOk = M(steam) && M(psn) && M(xbox) && M(unknown);
+                add.Invoke(platforms, new object[] { "steam" });
+                add.Invoke(platforms, new object[] { "unknown" });
+                var pickedOk = M(steam) && !M(psn) && !M(xbox) && M(unknown);
+                clear.Invoke(platforms, null);
+                add.Invoke(platforms, new object[] { "psn" });
+                pageType.GetField("_crossMode", flags).SetValue(page, "exclude");
+                pageType.GetMethod("UpdateFilterLabels", flags).Invoke(page, null);
+                var button = (System.Windows.Controls.Button)pageType.GetField("_platformButton", flags).GetValue(page);
+                var forcedOk = M(steam) && !M(psn) && !M(xbox) && M(unknown) && !button.IsEnabled;
+                pageType.GetField("_crossMode", flags).SetValue(page, "");
+                pageType.GetMethod("UpdateFilterLabels", flags).Invoke(page, null);
+                var restoredOk = M(psn) && !M(steam) && !M(xbox) && !M(unknown) && button.IsEnabled;
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var pageSrc = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var en = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
+                var zh = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
+                var iv = pageSrc.IndexOf("bar.Children.Add(_variantButton);", StringComparison.Ordinal);
+                var ip = pageSrc.IndexOf("bar.Children.Add(_platformButton);", StringComparison.Ordinal);
+                var ir = pageSrc.IndexOf("bar.Children.Add(_regionButton);", StringComparison.Ordinal);
+                var orderOk = iv >= 0 && ip > iv && ir > ip;
+                var wired = pageSrc.Contains("void PickPlatforms()") && pageSrc.Contains("MatchesPlatform(r)")
+                    && pageSrc.Contains("plat_unknown") && pageSrc.Contains("platform_pick");
+                var words = new[] { "filter_platform_all", "filter_platform_n", "platform_pick", "platform_tip", "platform_count", "plat_unknown", "tag_wait_name" };
+                var wordsOk = words.All(k => en.Contains("\"" + k + "\"") && zh.Contains("\"" + k + "\""));
+                Check("platform filter is local and unknown-aware",
+                    noneOk && pickedOk && forcedOk && restoredOk && orderOk && wired && wordsOk,
+                    "none=" + noneOk + " picked=" + pickedOk + " forced=" + forcedOk + " restored=" + restoredOk
+                    + " order=" + orderOk + " wired=" + wired + " words=" + wordsOk);
+            }
+            catch (Exception e)
+            {
+                Check("platform filter is local and unknown-aware", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Every host with a stable id can be tagged (PlayFab entity ids included), but
+        /// the add entry waits for the nickname conclusion; existing tags show at once and a
+        /// failed nickname shows as a dash in the card.</summary>
+        static void CheckTagScopeAndWait(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var statics = BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                var tagsType = asm.GetType("Hd2Qd.LobbyBrowser.Tags");
+                var wordsType = asm.GetType("Hd2Qd.LobbyBrowser.Words");
+                if (pageType == null || roomType == null || tagsType == null)
+                { Check("tags cover every host id and wait for the nickname conclusion", false, "types missing"); return; }
+                var keyOf = tagsType.GetMethod("Key", statics);
+                Func<object, string> Key = r => (string)keyOf.Invoke(null, new object[] { r });
+                var home = Path.Combine(Home(), "tag-scope-" + Guid.NewGuid().ToString("N"));
+                var dir = Path.Combine(home, "lobbybrowser");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "tags.json"),
+                    "{\"version\":1,\"tags\":[{\"id\":\"aaaaaaaa\",\"name\":\"常玩\",\"color\":\"blue\"}],"
+                    + "\"hosts\":{\"e:ABCDEF1234567890\":[\"aaaaaaaa\"]}}");
+                var page = NewLobbyPage(asm, pageType, home);
+                var rooms = (System.Collections.IList)pageType.GetField("_rooms", flags).GetValue(page);
+                Func<string, string, bool, object> RoomOf = (entity, platform, resolved) =>
+                {
+                    var r = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("HostEntity", flags).SetValue(r, entity);
+                    roomType.GetField("Platform", flags).SetValue(r, platform);
+                    roomType.GetField("HostResolved", flags).SetValue(r, resolved);
+                    rooms.Add(r);
+                    return r;
+                };
+                var psn = RoomOf("ABCDEF1234567890", "psn", false);
+                var pending = RoomOf("1111222233334444", "xbox", false);
+                var failed = RoomOf("5555666677778888", "", true);
+                var noId = RoomOf("", "psn", true);
+                var keysOk = Key(psn) == "e:ABCDEF1234567890" && Key(pending) == "e:1111222233334444"
+                    && Key(failed) == "e:5555666677778888" && Key(noId) == "";
+                pageType.GetMethod("DressTags", flags).Invoke(page, null);
+                Func<object, string, object> prop = (r, name) => roomType.GetProperty(name).GetValue(r, null);
+                var getWord = wordsType.GetMethod("Get", BindingFlags.Public | BindingFlags.Static);
+                string Word(string key) => (string)getWord.Invoke(null, new object[] { "en", key });
+                var existingOk = (bool)prop(psn, "TagShow") && (string)prop(psn, "TagText") == "常玩" && !(bool)prop(psn, "TagAdd");
+                var pendingOk = !(bool)prop(pending, "TagShow") && !(bool)prop(pending, "TagAdd")
+                    && (bool)prop(pending, "TagNone") && (string)prop(pending, "TagTip") == Word("tag_wait_name");
+                var failedOk = !(bool)prop(failed, "TagShow") && (bool)prop(failed, "TagAdd")
+                    && (string)prop(failed, "TagTip") == Word("tag_add_tip");
+                var noIdOk = (bool)prop(noId, "TagNone") && (string)prop(noId, "TagTip") == Word("tag_no_id");
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var tagsSrc = File.ReadAllText(Path.Combine(root, "Tags.cs"));
+                var pageSrc = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var en = File.ReadAllText(Path.Combine(root, "Lang", "en.json"));
+                var zh = File.ReadAllText(Path.Combine(root, "Lang", "zh-CN.json"));
+                var keyWide = !tagsSrc.Contains("Platform == \"steam\"");
+                var cardOk = pageSrc.Contains("Words.Get(_lang, \"no_host\")")
+                    && pageSrc.Contains("room.HostResolved && list.Count < Tags.HostMax")
+                    && pageSrc.Contains("_tagCardAdd && !room.HostResolved");
+                var noConsoleClaim = !en.Contains("(PS/Xbox)") && !zh.Contains("PS/Xbox");
+                Check("tags cover every host id and wait for the nickname conclusion",
+                    keysOk && existingOk && pendingOk && failedOk && noIdOk && keyWide && cardOk && noConsoleClaim,
+                    "keys=" + keysOk + " existing=" + existingOk + " pending=" + pendingOk + " failed=" + failedOk
+                    + " noId=" + noIdOk + " keyWide=" + keyWide + " card=" + cardOk + " noConsole=" + noConsoleClaim);
+            }
+            catch (Exception e)
+            {
+                Check("tags cover every host id and wait for the nickname conclusion", false, (e.InnerException ?? e).Message);
+            }
+        }
+
+        /// <summary>Nickname enrichment: conservative rate limits, persisted 429 cooldown,
+        /// 30-minute failure cache, incremental update protocol and stale cache fallback.</summary>
+        static void CheckEnrichmentPipeline(Assembly asm)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Static;
+            var inst = BindingFlags.NonPublic | BindingFlags.Instance;
+            try
+            {
+                var platforms = asm.GetType("Hd2Qd.LobbyBrowser.Platforms");
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+                if (platforms == null || roomType == null)
+                { Check("nickname enrichment is rate-limited and incremental", false, "Platforms/Room missing"); return; }
+                var workers = Convert.ToInt32(platforms.GetField("Workers", flags).GetRawConstantValue());
+                var rate = Convert.ToDouble(platforms.GetField("RequestsPerSecond", flags).GetRawConstantValue());
+                var ttlUnknown = Convert.ToInt32(platforms.GetField("TtlUnknown", flags).GetRawConstantValue());
+                var pause = Convert.ToInt32(platforms.GetField("MinPauseSeconds", flags).GetRawConstantValue());
+                var limitsOk = workers == 4 && Math.Abs(rate - 10.0) < 0.001 && ttlUnknown == 1800 && pause == 5;
+
+                var load = platforms.GetMethod("Load", flags);
+                var save = platforms.GetMethod("Save", flags);
+                var cooldownField = platforms.GetField("_cooldownUntil", flags);
+                var home = Path.Combine(Home(), "cooldown-" + Guid.NewGuid().ToString("N"));
+                var dir = Path.Combine(home, "lobbybrowser");
+                Directory.CreateDirectory(dir);
+                var cachePath = Path.Combine(dir, "platforms.json");
+                var until = DateTime.UtcNow.AddMinutes(10);
+                File.WriteAllText(cachePath, "{\"ABCDEF1234567890\":{\"at\":" + DateTime.UtcNow.Ticks
+                    + ",\"p\":\"psn\",\"n\":\"ahe-meow\"},\"@cooldown\":{\"at\":" + until.Ticks + ",\"p\":\"\",\"n\":\"\"}}");
+                var cache = load.Invoke(null, new object[] { home }) as System.Collections.IDictionary;
+                var cooldownRead = (DateTime)cooldownField.GetValue(null);
+                save.Invoke(null, new object[] { home, cache });
+                var saved = File.ReadAllText(cachePath);
+                var cooldownOk = cache != null && cache.Count == 1 && cache.Contains("ABCDEF1234567890")
+                    && !cache.Contains("@cooldown") && cooldownRead > DateTime.UtcNow.AddMinutes(5)
+                    && saved.Contains("@cooldown") && saved.Contains("ahe-meow");
+
+                // fresh failure cache resolves the room without a name; stale cache is remembered
+                var home2 = Path.Combine(Home(), "stale-" + Guid.NewGuid().ToString("N"));
+                var dir2 = Path.Combine(home2, "lobbybrowser");
+                Directory.CreateDirectory(dir2);
+                var old = DateTime.UtcNow.AddHours(-2).Ticks;
+                File.WriteAllText(Path.Combine(dir2, "platforms.json"),
+                    "{\"AAAABBBBCCCCDDDD\":{\"at\":" + DateTime.UtcNow.Ticks + ",\"p\":\"\",\"n\":\"\"},"
+                    + "\"1111222233334444\":{\"at\":" + old + ",\"p\":\"xbox\",\"n\":\"old-name\"}}");
+                cooldownField.SetValue(null, DateTime.MinValue);
+                var enricherType = platforms.GetNestedType("Enricher", BindingFlags.NonPublic);
+                var enricher = Activator.CreateInstance(enricherType, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                    null, new object[] { "", home2, null }, null);
+                var applyCached = enricherType.GetMethod("ApplyCached", inst);
+                Func<string, object> RoomOf = entity =>
+                {
+                    var r = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("HostEntity", inst).SetValue(r, entity);
+                    return r;
+                };
+                var freshFail = RoomOf("AAAABBBBCCCCDDDD");
+                var stale = RoomOf("1111222233334444");
+                var listType = typeof(List<>).MakeGenericType(roomType);
+                var list = (System.Collections.IList)Activator.CreateInstance(listType);
+                list.Add(freshFail); list.Add(stale);
+                applyCached.Invoke(enricher, new object[] { list });
+                var freshOk = (bool)roomType.GetField("HostResolved", inst).GetValue(freshFail)
+                    && (string)roomType.GetField("Platform", inst).GetValue(freshFail) == ""
+                    && (string)roomType.GetField("Host", inst).GetValue(freshFail) == "";
+                var staleKept = !(bool)roomType.GetField("HostResolved", inst).GetValue(stale)
+                    && (string)roomType.GetField("Platform", inst).GetValue(stale) == "";
+                var staleMap = enricherType.GetField("_stale", inst).GetValue(enricher) as System.Collections.IDictionary;
+                var staleOk = staleKept && staleMap != null && staleMap.Contains("1111222233334444");
+                enricherType.GetMethod("Finish", inst).Invoke(enricher, new object[] { 0 });
+
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), "..", "src"));
+                var programSrc = File.ReadAllText(Path.Combine(root, "ScanCommand.cs"));
+                var helperSrc = File.ReadAllText(Path.Combine(root, "Helper.cs"));
+                var pageSrc = File.ReadAllText(Path.Combine(root, "BrowserWindow.cs"));
+                var protocolOk = programSrc.Contains("[\"updates\"]") && programSrc.Contains("[\"resolved\"]")
+                    && programSrc.Contains("enricher.Finish(5)") && programSrc.Contains("Steam.Get();")
+                    && helperSrc.Contains("TryGetValue(\"updates\"") && pageSrc.Contains("ApplyRoomUpdates(")
+                    && pageSrc.Contains("room.HostResolved = true;");
+                Check("nickname enrichment is rate-limited and incremental",
+                    limitsOk && cooldownOk && freshOk && staleOk && protocolOk,
+                    "limits=" + limitsOk + " cooldown=" + cooldownOk + " fresh=" + freshOk
+                    + " stale=" + staleOk + " protocol=" + protocolOk);
+            }
+            catch (Exception e)
+            {
+                Check("nickname enrichment is rate-limited and incremental", false, (e.InnerException ?? e).Message);
+            }
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -3718,6 +3953,9 @@ namespace Hd2Qd.Verify
             CheckRandomRangePersists(asm);
             CheckPingRoundResetOnNewScan(asm);
             CheckPlatforms(asm);
+            CheckPlatformFilter(asm);
+            CheckTagScopeAndWait(asm);
+            CheckEnrichmentPipeline(asm);
             CheckPlatformsMalformedKind(asm);
             CheckLiveLocation(asm);
             CheckLiveLocationBackoff(asm);

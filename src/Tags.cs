@@ -199,7 +199,7 @@ namespace Hd2Qd.LobbyBrowser
         {
             if (room == null) return "";
             if (!string.IsNullOrEmpty(room.HostId)) return room.HostId;
-            if (!string.IsNullOrEmpty(room.HostEntity) && room.Platform == "steam") return "e:" + room.HostEntity;
+            if (!string.IsNullOrEmpty(room.HostEntity)) return "e:" + room.HostEntity;
             return "";
         }
 

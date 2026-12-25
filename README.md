@@ -68,24 +68,27 @@ was typed in and still shows in the other.
 Upstream V33–V35 additions, with follows replaced by host tags: the **Tags** column right of Host shows
 a host's first tag as a coloured chip (with a `+N` count of the remaining tags); hovering or clicking it
 opens the host's tag card (host name · host id, ordered tag chips, `+` to add). A host with a stable id
-(SteamID64, or `e:` plus the PlayFab entity id for a crossplay lobby whose host is on Steam) can carry up
+(SteamID64, or `e:` plus the PlayFab entity id for any crossplay lobby host, Steam, PSN or Xbox) can carry up
 to 10 tags from a shared library of at most 30 tags; each tag has a stable id, a unique name (up to 20
 characters) and one of HD2QD's ten palette colours (six group colours plus red, pink, sky and lime), and can be renamed or recoloured in the tag filter
 card. The tag card's ✕ arms in a larger bold ✕ on the first click and detaches the tag on the second; dragging reorders a
 host's tags. The **Tags** filter card gives every library tag the tri-state ticks (include, exclude) and
 its count in current results; hovering a row shows ✎ for editing or deleting a tag, and **Export** /
 **Import** read and write a JSON file (`version`, `tags`, `hosts`) with merge-by-name or overwrite. A
-console host (PS/Xbox) has no stable id and shows a dash. When the old `follows.json` exists the window
+host whose lobby publishes neither id shows a dash; adding tags waits for the host-name lookup to finish
+(its failure still allows tagging and shows a dash as the name). When the old `follows.json` exists the window
 offers to migrate it into `tags.json`, converting old presets and deleting the old file. **Crossplay** is
 a three-state button right of SOS: no filter, only crossplay-enabled rooms, or hide them (yellow fill and
-hazard stripes); clicking cycles the states at once. The **Mission** picker groups mission hashes by
+hazard stripes); clicking cycles the states at once. The **Platform** picker between Variant and Region
+filters locally by Steam, PSN, Xbox or Unknown (rooms whose platform lookup gave no answer); while crossplay
+is excluded it is fixed to Steam + Unknown and disabled. The **Mission** picker groups mission hashes by
 display name and has no exclude mode. The mission-name table was
 re-synced from the game's own Simplified Chinese localisation (no official text changed); text ID
 `5b633ea7` still has no Chinese entry in the game files, so its name comes from upstream V35
 (**中和异常遗物**), and official text wins again if the game adds one later.
 
 The filter row is one line of two groups with a hairline between them: the menus (Planet, Front,
-Scan, Difficulty, Mission, Map, Variant, Region, Tags, Presets) and the five toggle buttons (Public,
+Scan, Difficulty, Mission, Map, Variant, Platform, Region, Tags, Presets) and the five toggle buttons (Public,
 Session, Not full, SOS, Crossplay) — each a short word with the whole sentence in its tip — with a yellow
 **Refresh** docked at the far right. The four switches re-filter the rooms already listed as soon
 as they change; they still apply to the next scan. The **Front** menu lists the three races with the room count
@@ -322,17 +325,19 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 
 上游 V33–V35 增补，关注改为房主标签：**标签**列在「房主」右边，显示房主第一个标签的色块（右侧 `+N`
 为其余标签数）；悬停或点击打开标签卡片（用户名 · 房主标识、按顺序排列的标签色块、`+` 添加）。有稳定 id
-的房主（SteamID64，或跨平台房里房主在 Steam 时的 `e:` + PlayFab 实体 id）最多挂 10 个标签，标签来自最多
+的房主（SteamID64，或任意跨平台房主——Steam / PSN / Xbox——的 `e:` + PlayFab 实体 id）最多挂 10 个标签，标签来自最多
 30 个的共享标签库；每个标签有稳定 ID、唯一名称（≤20 字）和十色色板中的一色（原六色加红、粉、天蓝、青柠），可在标签筛选卡片里改名
 改色。卡片里的 ✕ 第一次点击进入待删、第二次点击才从该房主移除；按住拖动可排序。**标签**筛选卡片沿用三态
 勾选（包含 / 排除）并显示当前结果里的房主数；行悬停出现 ✎ 可编辑或删除标签，底部**导出 / 导入**读写 JSON
-文件（`version`、`tags`、`hosts`），可选择按名称合并或覆盖。PS / Xbox 房主没有稳定 id，显示横线。发现旧
+文件（`version`、`tags`、`hosts`），可选择按名称合并或覆盖。两个标识都没有的房主显示横线；打标签会等房主昵称结论产生（获取失败仍可打标签，昵称显示横线）。发现旧
 `follows.json` 时窗口会提示迁移到 `tags.json`，转换旧预设后删除旧文件。**跨平台**变成 SOS 右侧的三态按钮：
-不过滤 / 只看开启跨平台 / 不看开启跨平台（黄底与斜纹区分），点击循环并立即筛选。**任务**面板按显示名把
+不过滤 / 只看开启跨平台 / 不看开启跨平台（黄底与斜纹区分），点击循环并立即筛选。**平台**筛选位于变种与地区之间，
+可选 Steam / PSN / Xbox / 未知（未知 = 未获取到平台信息的房间），只作用于已有结果；不看开启跨平台时固定为
+Steam + 未知并禁用。**任务**面板按显示名把
 同名哈希合并成一项，不再有排除模式。任务名表已按游戏本体官方简中本地化重新同步（官方文本无变化）；文本 ID
 `5b633ea7` 在游戏文件里仍没有中文条目，其名称取自上游 V35（**中和异常遗物**），以后游戏补了官方文本仍以官方为准。
 
-筛选行是一整行两组，组间一条细线：能展开的（星球、战线、扫描、难度、任务、地图、变种、地区、标签、预设）和五个
+筛选行是一整行两组，组间一条细线：能展开的（星球、战线、扫描、难度、任务、地图、变种、平台、地区、标签、预设）和五个
 toggle 按钮（公开房 / 有会话 / 未满员 / SOS / 跨平台，完整含义在悬停提示里），最右侧是黄色的**刷新**。
 **战线**菜单列出三个种族及当前结果里的房间数，勾选后立即缩小列表，不触发扫描。**星球**选择器
 （可搜索，**全选 / 反选**只作用于搜索后可见的行）让扫描只向 Steam 要这些星球；不挑星球时，

@@ -17,7 +17,7 @@ The ordered tags attached to one host, at most 10. The first tag is shown in the
 _Avoid_: 关注, 槽位号
 
 **房主标识 (Host id)**:
-The stable key a host is tagged by: SteamID64, or `e:` followed by the PlayFab entity id for a crossplay lobby whose host is on Steam. A console host has no stable id and cannot be tagged.
+The stable key a host is tagged by: SteamID64, or `e:` followed by the PlayFab entity id for any crossplay lobby host (Steam, PlayStation or Xbox). A host whose lobby publishes neither cannot be tagged.
 _Avoid_: 用户hash, hash
 
 **标签卡片 (Tag card)**:
@@ -65,3 +65,11 @@ _Avoid_: 按hash筛选, 排除任务
 **跨平台筛选 (Crossplay filter)**:
 A three-state filter button beside the SOS switch: no filter, only crossplay-enabled hosts, or exclude crossplay-enabled hosts. Its label stays fixed and only its appearance shows the state; each click cycles the three states and filters at once.
 _Avoid_: 跨平台卡片, 跨平台菜单
+
+**平台筛选 (Platform filter)**:
+The filter card for the host's platform: Steam, PSN, Xbox or Unknown, multi-select include only; Unknown collects rooms whose platform lookup gave no answer. While the crossplay filter excludes crossplay-enabled rooms, the platform filter is fixed to Steam and Unknown and cannot be changed.
+_Avoid_: 系统筛选, OS 筛选
+
+**昵称结论 (Nickname resolution)**:
+Whether a host's nickname lookup has finished for the current scan: success, failure, or still pending. A host with a host id can be tagged only once its nickname conclusion is reached; a failed conclusion still allows tagging, and the tag card shows — in place of the nickname, as the list does.
+_Avoid_: 名字缓存, 昵称状态

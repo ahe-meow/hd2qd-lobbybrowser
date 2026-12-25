@@ -38,7 +38,8 @@ namespace Hd2Qd.LobbyBrowser
 
         internal static ScanResult Scan(string home, Filters filters, string lang,
             Action<string> stage, Action<int, int> progress, Action<List<Room>, int, string, string> rooms,
-            Action<Process> started = null)
+            Action<Process> started = null,
+            Action<Dictionary<string, Dictionary<string, string>>> updates = null)
         {
             var result = new ScanResult();
             if (Launch == null)
@@ -135,6 +136,11 @@ namespace Hd2Qd.LobbyBrowser
                         var self = message.TryGetValue("self", out var me) && me != null ? Convert.ToString(me) : "";
                         rooms?.Invoke(parsed, planet, selfLobby, self);
                     }
+                    else if (message.TryGetValue("updates", out var upd) && upd is Dictionary<string, object> updateMap)
+                    {
+                        progressed = true;
+                        if (updates != null) updates(ParseMap(updateMap));
+                    }
                     else if (message.ContainsKey("final"))
                     {
                         answered = true;
@@ -216,14 +222,8 @@ namespace Hd2Qd.LobbyBrowser
                     if (pair.Value != null && int.TryParse(Convert.ToString(pair.Value), out var ms) && ms > 0)
                         result.SteamPings[pair.Key] = ms;
             if (message.TryGetValue("platforms", out var plats) && plats is Dictionary<string, object> byLobby)
-                foreach (var pair in byLobby)
-                    if (pair.Value is Dictionary<string, object> fields)
-                    {
-                        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        foreach (var field in fields)
-                            values[field.Key] = field.Value != null ? Convert.ToString(field.Value) : "";
-                        result.Platforms[pair.Key] = values;
-                    }
+                foreach (var pair in ParseMap(byLobby))
+                    result.Platforms[pair.Key] = pair.Value;
             foreach (var item in rooms)
                 if (item is Dictionary<string, object> d)
                 {
@@ -233,19 +233,43 @@ namespace Hd2Qd.LobbyBrowser
                 }
         }
 
+        static Dictionary<string, Dictionary<string, string>> ParseMap(Dictionary<string, object> byLobby)
+        {
+            var map = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in byLobby)
+                if (pair.Value is Dictionary<string, object> fields)
+                {
+                    var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var field in fields)
+                        values[field.Key] = field.Value != null ? Convert.ToString(field.Value) : "";
+                    map[pair.Key] = values;
+                }
+            return map;
+        }
+
+        /// <summary>Apply a per-lobby platform/host map (final or incremental) to the rooms that
+        /// arrived in earlier batches.</summary>
+        internal static void ApplyMap(IEnumerable<Room> rooms, Dictionary<string, Dictionary<string, string>> map, string lang)
+        {
+            if (map == null) return;
+            foreach (var room in rooms)
+                if (map.TryGetValue(room.Lobby.ToString(CultureInfo.InvariantCulture), out var fields))
+                {
+                    if (fields.TryGetValue("platform", out var platform)) room.Platform = platform ?? "";
+                    if (fields.TryGetValue("host", out var host) && string.IsNullOrEmpty(room.Host)) room.Host = host ?? "";
+                    if (fields.TryGetValue("resolved", out var resolved) && (resolved == "1" || resolved == "true")) room.HostResolved = true;
+                    room.Dress(lang);
+                }
+        }
+
         /// <summary>Apply the final per-lobby platform/host map to the rooms that arrived in
         /// earlier batches. Kept as its own step so every consumer of Scan sees enriched data —
         /// the CLI reads result.Rooms directly, while the window merges its separately built
         /// rows in Finish.</summary>
         internal static void ApplyPlatforms(ScanResult result, string lang)
         {
-            foreach (var room in result.Rooms)
-                if (result.Platforms.TryGetValue(room.Lobby.ToString(CultureInfo.InvariantCulture), out var fields))
-                {
-                    if (fields.TryGetValue("platform", out var platform)) room.Platform = platform ?? "";
-                    if (fields.TryGetValue("host", out var host) && string.IsNullOrEmpty(room.Host)) room.Host = host ?? "";
-                    room.Dress(lang);
-                }
+            ApplyMap(result.Rooms, result.Platforms, lang);
+            foreach (var room in result.Rooms) room.HostResolved = true;
         }
 
     }

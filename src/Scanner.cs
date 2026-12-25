@@ -89,12 +89,21 @@ namespace Hd2Qd.LobbyBrowser
                 var matched = read.Where(r => Match(r, filters)).ToList();
                 if (diffs.Count > 0) matched = matched.Where(r => diffs.Contains(r.Difficulty)).ToList();
                 steam.Names(matched);
+                foreach (var r in matched)
+                    if (r.Host != "") r.HostResolved = true;
                 foreach (var r in matched) r.Dress(lang);
                 matched.Sort((a, b) => a.Members != b.Members ? b.Members.CompareTo(a.Members)
                     : a.Planet != b.Planet ? a.Planet.CompareTo(b.Planet) : b.Difficulty.CompareTo(a.Difficulty));
                 foreach (var r in matched) result.Rooms.Add(r);   // cumulative, for the final summary
                 rooms?.Invoke(matched, planet, selfLobby, result.Self);
                 if (result.Rooms.Count >= MaxRooms) break;
+            }
+            // one second pass for Steam names the per-batch wait missed, before Steam stops
+            var pendingNames = result.Rooms.Where(r => r.HostId != "" && r.Host == "" && !r.HostResolved).ToList();
+            if (pendingNames.Count > 0)
+            {
+                steam.Names(pendingNames, 1500);
+                foreach (var r in pendingNames) r.HostResolved = true;
             }
             // the planets actually scanned: the ones Steam answered, not the ones asked for
             result.Planets = Math.Max(0, result.Planets - result.Skipped);

@@ -165,6 +165,7 @@ namespace Hd2Qd.LobbyBrowser
         readonly Button _missionButton;
         readonly Button _mapButton;
         readonly Button _variantButton;
+        readonly Button _platformButton;
         readonly Button _regionButton;
         readonly Button _tagButton;
         readonly ToggleButton _crossButton;
@@ -188,6 +189,7 @@ namespace Hd2Qd.LobbyBrowser
         readonly HashSet<string> _varSel = new HashSet<string>();       // V27: contains-any
         readonly HashSet<string> _varEx = new HashSet<string>();        // excluded variants
         readonly HashSet<string> _regions = new HashSet<string>();      // upstream: region codes
+        readonly HashSet<string> _platforms = new HashSet<string>();    // steam/psn/xbox/unknown
         readonly HashSet<int> _difficulties = new HashSet<int>();       // V28: 0 = any
         TagLibrary _tags = new TagLibrary();                             // shared tag library + host tags
         readonly HashSet<string> _tagSel = new HashSet<string>();        // included tag ids
@@ -284,6 +286,9 @@ namespace Hd2Qd.LobbyBrowser
             _variantButton = Farm(Words.Get(lang, "filter_variant_all"), "Ghost");
             _variantButton.ToolTip = Words.Get(lang, "variant_tip");
             _variantButton.Click += (s, e) => PickVariants();
+            _platformButton = Farm(Words.Get(lang, "filter_platform_all"), "Ghost");
+            _platformButton.ToolTip = Words.Get(lang, "platform_tip");
+            _platformButton.Click += (s, e) => PickPlatforms();
             _regionButton = Farm(Words.Get(lang, "filter_region_all"), "Ghost");
             _regionButton.ToolTip = Words.Get(lang, "region_tip");
             _regionButton.Click += (s, e) => PickRegions();
@@ -386,6 +391,7 @@ namespace Hd2Qd.LobbyBrowser
             bar.Children.Add(_missionButton);
             bar.Children.Add(_mapButton);
             bar.Children.Add(_variantButton);
+            bar.Children.Add(_platformButton);
             bar.Children.Add(_regionButton);
             bar.Children.Add(_tagButton);
             bar.Children.Add(_presetButton);
@@ -1213,6 +1219,38 @@ namespace Hd2Qd.LobbyBrowser
             WatchPopup(_openPopup);
         }
 
+        /// <summary>Platform filter: Steam, PSN, Xbox and Unknown (rooms whose platform lookup gave
+        /// no answer), filtered locally like regions. While crossplay is excluded the selection is
+        /// fixed to Steam + Unknown and the button is disabled.</summary>
+        void PickPlatforms()
+        {
+            if (_crossMode == "exclude") return;
+            CloseFloats();
+            var counts = new Dictionary<string, int> { { "steam", 0 }, { "psn", 0 }, { "xbox", 0 }, { "unknown", 0 } };
+            foreach (var room in _rooms)
+            {
+                var key = string.IsNullOrEmpty(room.Platform) ? "unknown" : room.Platform;
+                if (counts.ContainsKey(key)) counts[key]++;
+            }
+            var items = new[] { "steam", "psn", "xbox", "unknown" }.Select(key => new Picker.Item
+            {
+                Key = key,
+                Text = key == "unknown" ? Words.Get(_lang, "plat_unknown") : Words.Get(_lang, "plat_" + key),
+                Note = Words.F(_lang, "platform_count", counts[key]),
+                On = _platforms.Contains(key),
+            }).ToList();
+            _openPopup = Picker.Show(_platformButton, Words.Get(_lang, "platform_pick"), Words.Get(_lang, "filter_search"),
+                Words.Get(_lang, "filter_clear"), Words.Get(_lang, "filter_all"), Words.Get(_lang, "filter_invert"),
+                Words.Get(_lang, "filter_empty"), items, () =>
+                {
+                    _platforms.Clear();
+                    foreach (var item in items.Where(i => i.On)) _platforms.Add(item.Key);
+                    UpdateFilterLabels();
+                    ShowRows();
+                });
+            WatchPopup(_openPopup);
+        }
+
         /// <summary>Upstream's region chips: seven fixed Steam regions, filtered locally on the
         /// lobby data (never sent to the Steam query). The count is from the current results.</summary>
         void PickRegions()
@@ -1754,7 +1792,7 @@ namespace Hd2Qd.LobbyBrowser
             var list = Tags.HostTags(_tags, key);
             var body = new StackPanel();
             var header = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            header.Inlines.Add(new Run(string.IsNullOrEmpty(room.Host) ? key : room.Host)
+            header.Inlines.Add(new Run(string.IsNullOrEmpty(room.Host) ? Words.Get(_lang, "no_host") : room.Host)
             {
                 FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Theme.B("Ink"),
             });
@@ -1764,6 +1802,10 @@ namespace Hd2Qd.LobbyBrowser
             });
             body.Children.Add(header);
             body.Children.Add(new Border { Height = 1, Background = Theme.B("Grid"), Margin = new Thickness(0, 8, 0, 8) });
+            if (_tagCardAdd && !room.HostResolved)
+            {
+                _tagCardAdd = false;
+            }
             if (_tagCardAdd)
             {
                 body.Children.Add(TagAddPanel(key));
@@ -1784,7 +1826,7 @@ namespace Hd2Qd.LobbyBrowser
                 chips.Add(chip);
                 wrap.Children.Add(chip);
             }
-            if (list.Count < Tags.HostMax)
+            if (room.HostResolved && list.Count < Tags.HostMax)
             {
                 var add = new Border
                 {
@@ -2195,10 +2237,14 @@ namespace Hd2Qd.LobbyBrowser
                     var more = list.Count > 1 ? "+" + (list.Count - 1).ToString(CultureInfo.InvariantCulture) : "";
                     room.SetTag(first.Name, more, Tags.Brush(first.Color), null, true, false, false);
                 }
-                else
+                else if (room.HostResolved)
                 {
                     room.TagAddText = "＋ " + Words.Get(_lang, "tag_add_tip");
                     room.SetTag("", "", null, Words.Get(_lang, "tag_add_tip"), false, true, false);
+                }
+                else
+                {
+                    room.SetTag("", "", null, Words.Get(_lang, "tag_wait_name"), false, false, true);
                 }
             }
         }
@@ -2591,6 +2637,7 @@ namespace Hd2Qd.LobbyBrowser
             Vars = _varSel.ToList(),
             VarExcludes = _varEx.ToList(),
             Regions = _regions.ToList(),
+            Platforms = _platforms.ToList(),
             PublicOnly = _publicOnly.IsChecked == true,
             HideNoSession = _hideNoSession.IsChecked == true,
             HideFull = _hideFull.IsChecked == true,
@@ -2625,6 +2672,9 @@ namespace Hd2Qd.LobbyBrowser
             foreach (var variant in preset.VarExcludes) _varEx.Add(variant);
             _regions.Clear();
             foreach (var region in preset.Regions) _regions.Add(region);
+            _platforms.Clear();
+            foreach (var platform in preset.Platforms)
+                if (platform == "steam" || platform == "psn" || platform == "xbox" || platform == "unknown") _platforms.Add(platform);
             _publicOnly.IsChecked = preset.PublicOnly;
             _hideNoSession.IsChecked = preset.HideNoSession;
             _hideFull.IsChecked = preset.HideFull;
@@ -2678,6 +2728,13 @@ namespace Hd2Qd.LobbyBrowser
             _regionButton.Content = _regions.Count == 0
                 ? Words.Get(_lang, "filter_region_all")
                 : Words.F(_lang, "filter_region_n", _regions.Count);
+            var platformCount = _crossMode == "exclude" ? 2 : _platforms.Count;
+            _platformButton.Content = platformCount == 0
+                ? Words.Get(_lang, "filter_platform_all")
+                : Words.F(_lang, "filter_platform_n", platformCount);
+            _platformButton.IsEnabled = _crossMode != "exclude";
+            if (_crossMode == "exclude" && _openPopup != null && _openPopup.IsOpen && ReferenceEquals(_openPopup.PlacementTarget, _platformButton))
+                _openPopup.IsOpen = false;
             _tagButton.Content = _tagSel.Count == 0 && _tagEx.Count == 0
                 ? Words.Get(_lang, "filter_tag_all")
                 : Words.F(_lang, "filter_tag_tri_n", _tagSel.Count, _tagEx.Count);
@@ -2738,6 +2795,12 @@ namespace Hd2Qd.LobbyBrowser
         bool MatchesTags(Room room) => Tags.Matches(_tags, room, _tagSel, _tagEx);
         bool MatchesCross(Room room) => _crossMode == ""
             || (_crossMode == "only" ? room.Crossplay == "0" : room.Crossplay != "0");
+        bool MatchesPlatform(Room room)
+        {
+            var platform = string.IsNullOrEmpty(room.Platform) ? "unknown" : room.Platform;
+            if (_crossMode == "exclude") return platform == "steam" || platform == "unknown";
+            return _platforms.Count == 0 || _platforms.Contains(platform);
+        }
         internal static bool TriMatch<T>(IEnumerable<T> values, HashSet<T> include, HashSet<T> exclude)
         {
             if (values == null) return include.Count == 0;
@@ -2763,7 +2826,7 @@ namespace Hd2Qd.LobbyBrowser
         /// pinned — also what the random join draws from.</summary>
         List<Room> FilteredRooms() =>
             _rooms.Where(r => MatchesFront(_fronts, r) && MatchesMission(r) && MatchesMap(r) && MatchesVariant(r) && MatchesRegion(r) && MatchesDifficulty(r)
-                && MatchesTags(r) && MatchesCross(r)
+                && MatchesTags(r) && MatchesCross(r) && MatchesPlatform(r)
                 && r.MatchesToggles(_publicOnly.IsChecked == true, _hideNoSession.IsChecked == true,
                     _hideFull.IsChecked == true, _sosOnly.IsChecked == true)).ToList();
 
@@ -3127,9 +3190,58 @@ namespace Hd2Qd.LobbyBrowser
                     {
                         _scanProcess = p;         // Stop() ends this with the tab
                         if (_closed || _scanStopped) { try { p.Kill(); } catch { } }
-                    });
+                    },
+                    updates => dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        if (_closed || _scanStopped) return;
+                        ApplyRoomUpdates(updates, lang);
+                    })));
                 return Tuple.Create(result, note);
             }).ContinueWith(task => dispatcher.BeginInvoke((Action)(() => Finish(task, lang))));
+        }
+
+        /// <summary>Fold incremental platform/host updates into the rows already on screen
+        /// without touching the status bar or the progress bar.</summary>
+        void ApplyRoomUpdates(Dictionary<string, Dictionary<string, string>> updates, string lang)
+        {
+            if (updates == null || updates.Count == 0) return;
+            var changed = false;
+            foreach (var room in _rooms)
+            {
+                if (!updates.TryGetValue(room.Lobby.ToString(CultureInfo.InvariantCulture), out var fields)) continue;
+                var roomChanged = false;
+                if (fields.TryGetValue("platform", out var platform) && (platform ?? "") != room.Platform)
+                {
+                    room.Platform = platform ?? "";
+                    roomChanged = true;
+                }
+                if (fields.TryGetValue("host", out var host) && !string.IsNullOrEmpty(host) && host != room.Host)
+                {
+                    room.Host = host;
+                    roomChanged = true;
+                }
+                if (fields.TryGetValue("resolved", out var resolved) && (resolved == "1" || resolved == "true") && !room.HostResolved)
+                {
+                    room.HostResolved = true;
+                    roomChanged = true;
+                }
+                if (roomChanged)
+                {
+                    room.Dress(lang);
+                    changed = true;
+                }
+            }
+            if (!changed) return;
+            var selected = (_list.SelectedItem as Room)?.Lobby;
+            DressTags();
+            if (_tagCard != null && _tagCard.IsOpen) PaintTagCard();
+            ShowRows(true);
+            if (selected.HasValue)
+            {
+                var row = ((System.Collections.IEnumerable)_list.ItemsSource)?.Cast<Room>()
+                    .FirstOrDefault(r => r.Lobby == selected.Value);
+                if (row != null) _list.SelectedItem = row;
+            }
         }
 
         void Finish(Task<Tuple<ScanResult, string>> task, string lang)
@@ -3180,6 +3292,7 @@ namespace Hd2Qd.LobbyBrowser
                     if (fields.TryGetValue("platform", out var platform)) room.Platform = platform ?? "";
                     if (fields.TryGetValue("host", out var host) && string.IsNullOrEmpty(room.Host)) room.Host = host ?? "";
                 }
+                room.HostResolved = true;      // final line is this scan's nickname conclusion
                 if (room.MapTypes.Count == 0) room.MapTypes = Tables.MapTypes(room.MissionHash);
                 if (room.Variants.Count == 0 && effects.TryGetValue(room.Planet, out var variants))
                     room.Variants = new List<string>(variants);

@@ -564,7 +564,7 @@ namespace Hd2Qd.LobbyBrowser
             return "";
         }
 
-        internal void Names(IList<Room> rooms)
+        internal void Names(IList<Room> rooms, int waitMs = 600)
         {
             var pending = new List<Room>();
             foreach (var r in rooms)
@@ -573,7 +573,7 @@ namespace Hd2Qd.LobbyBrowser
             foreach (var r in pending)
                 try { _requestInfo(_friends, ulong.Parse(r.HostId), false); } catch { }
 
-            var until = DateTime.UtcNow.AddMilliseconds(600);
+            var until = DateTime.UtcNow.AddMilliseconds(waitMs);
             while (true)
             {
                 var known = 0;

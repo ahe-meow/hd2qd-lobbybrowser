@@ -60,6 +60,10 @@ namespace Hd2Qd.LobbyBrowser
         /// empty when the lobby did not publish it.</summary>
         internal string Crossplay = "";
 
+        /// <summary>True once the host-name lookup has reached a success or failure conclusion
+        /// for this scan; the tag add entry waits for it.</summary>
+        internal bool HostResolved;
+
         /// <summary>This PC's latency to the lobby's region's Steam relay, in ms; null when the
         /// region is unknown or did not answer.</summary>
         internal int? Ping;
@@ -224,6 +228,7 @@ namespace Hd2Qd.LobbyBrowser
             ["hostEntity"] = HostEntity ?? "",
             ["platform"] = Platform ?? "",
             ["crossplay"] = Crossplay ?? "",
+            ["hostResolved"] = HostResolved,
         };
 
         internal static Room FromJson(Dictionary<string, object> d)
@@ -257,6 +262,7 @@ namespace Hd2Qd.LobbyBrowser
             room.HostEntity = Text(d, "hostEntity");
             room.Platform = Text(d, "platform");
             room.Crossplay = Text(d, "crossplay");
+            room.HostResolved = Flag(d, "hostResolved");
             room.Ping = null;                 // measured by the window, not carried by the scan
             room.PingEstimated = false;       // ditto: the manager decides which number to show
             return room;
