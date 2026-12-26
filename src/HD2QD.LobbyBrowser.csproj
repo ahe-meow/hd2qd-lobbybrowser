@@ -20,7 +20,7 @@
     <Version>1.13.0</Version>
     <Product>HD2QD Lobby Browser</Product>
     <Company>ahe-meow</Company>
-    <Copyright>MIT License</Copyright>
+    <Copyright>See LICENSE and LICENSE-MIT.txt</Copyright>
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildProjectDirectory)\..=src</PathMap>
     <DebugType>none</DebugType>

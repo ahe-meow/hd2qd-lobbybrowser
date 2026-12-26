@@ -2059,7 +2059,8 @@ namespace Hd2Qd.Verify
             }
         }
 
-        /// <summary>The credit must name the original author and keep the MIT copyright notice.</summary>
+        /// <summary>The credit must name the original author and keep the upstream license and the
+        /// MIT notice for this plugin's own additions.</summary>
         static void CheckUpstreamCredit(Assembly asm)
         {
             try
@@ -2067,14 +2068,22 @@ namespace Hd2Qd.Verify
                 var repo = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
                 var readme = File.ReadAllText(Path.Combine(repo, "README.md"));
                 var license = File.ReadAllText(Path.Combine(repo, "LICENSE"));
+                var mit = File.Exists(Path.Combine(repo, "LICENSE-MIT.txt"))
+                    ? File.ReadAllText(Path.Combine(repo, "LICENSE-MIT.txt")) : "";
                 var split = readme.IndexOf("# HD2QD 大厅搜索器", StringComparison.Ordinal);
                 var en = split > 0 ? readme.Substring(0, split) : readme;
                 var zh = split > 0 ? readme.Substring(split) : "";
-                var ok = en.Contains("Adapted from [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) by QLongYan (MIT)") &&
-                    !en.Contains("https://github.com/ahe-meow/HD2LobbyBrowser") &&
-                    zh.Contains("QLongYan/HD2LobbyBrowser") && zh.Contains("QLongYan") && zh.Contains("MIT") &&
-                    license.Contains("Copyright (c) 2026 QLongYan");
-                Check("upstream credit names original author", ok, "en=" + en.Contains("QLongYan") + " zh=" + zh.Contains("QLongYan"));
+                var ok = en.Contains("基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改")
+                    && !en.Contains("https://github.com/ahe-meow/HD2LobbyBrowser")
+                    && zh.Contains("基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改")
+                    && zh.Contains("QLongYan/HD2LobbyBrowser")
+                    && license.Contains("HD2LobbyBrowser 二创与分发许可 v1")
+                    && license.Contains("Copyright (c) 2026 QLongYan")
+                    && license.Contains("附件 A") && license.Contains("https://ayakamods.com/mods/hd2lobbybrowser.6133/")
+                    && mit.Contains("Copyright (c) 2026 QLongYan") && mit.Contains("MIT License");
+                Check("upstream credit names original author", ok,
+                    "en=" + en.Contains("QLongYan") + " zh=" + zh.Contains("QLongYan")
+                    + " license=" + license.Contains("二创与分发许可 v1") + " mit=" + mit.Contains("MIT License"));
             }
             catch (Exception e)
             {

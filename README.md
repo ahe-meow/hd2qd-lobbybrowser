@@ -6,9 +6,23 @@ later), so you pick the one you join instead of the game's random matchmaking. T
 program opens the same list in a window of its own. It opens idle: click **Refresh** to scan; if
 the Steam client is not running, refresh asks you to start it first.
 
-Adapted from [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) by QLongYan (MIT) —
-the lobby scan, the lobby keys and the name tables are that program's, ported to a manager plugin.
-Features are kept in step with upstream; this build carries V26–V35.
+Based on QLongYan's [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) —
+基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改 — the lobby scan, the lobby keys and the name
+tables are that program's, ported to a manager plugin. Features are kept in step with upstream; this
+build carries V26–V35.
+
+## License
+
+The upstream-derived parts are under the **HD2LobbyBrowser 二创与分发许可 v1** in [`LICENSE`](LICENSE)
+(verbatim, including Annex A); this plugin's own additions remain under the MIT license in
+[`LICENSE-MIT.txt`](LICENSE-MIT.txt). Free distribution is allowed under that license with the
+required attribution; paid content, in-app purchases, ads or sponsor unlocks need prior written
+authorization from QLongYan via Bilibili (<https://space.bilibili.com/38739761>).
+
+Original author: QLongYan — Bilibili: <https://space.bilibili.com/38739761>;
+A网: <https://ayakamods.com/mods/hd2lobbybrowser.6133/>;
+GitHub: <https://github.com/QLongYan/HD2LobbyBrowser>. This is a modified version, not a release
+by the original author.
 
 Mission names are refreshed from the game's own localized strings: the mission-hash → text-ID
 mapping is research from [HD2Runtime](https://github.com/SkyeShade/HD2Runtime) by SkyeShade, and
@@ -305,8 +319,22 @@ file built by `build.bat` locally is not listed; do not replace a release's file
 [HD2 Mod Quick Deploy](https://github.com/pat-pat-patrick/hd2-mod-cli) 的插件：在管理器里列出
 《绝地潜兵2》的公开大厅，自己挑房间进，不用随机匹配。
 
-改编自 QLongYan 的 [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser)（MIT）——大厅扫描、大厅键位
-和名称表都来自该项目，移植为管理器插件。
+本项目基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改，并非原作者发布。原项目：
+[HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser)。大厅扫描、大厅键位和名称表都来自该项目，
+移植为管理器插件。
+
+## 许可
+
+上游派生部分适用 [`LICENSE`](LICENSE) 中的 **HD2LobbyBrowser 二创与分发许可 v1**（全文原样保留，含附件 A）；
+本插件新增代码仍适用 [`LICENSE-MIT.txt`](LICENSE-MIT.txt) 中的 MIT 许可。免费分发须保留许可全文与原作者署名，
+并满足许可中的署名要求；收费、内购、广告、赞助解锁等商业化行为须先通过 B 站
+<https://space.bilibili.com/38739761> 联系 QLongYan 取得书面授权。
+
+原作者：QLongYan｜B 站：<https://space.bilibili.com/38739761>｜
+A 网：<https://ayakamods.com/mods/hd2lobbybrowser.6133/>｜
+GitHub：<https://github.com/QLongYan/HD2LobbyBrowser>
+
+修改内容及由此产生的任何问题、风险与损失，均由修改者自行负责，与原作者无关。
 
 本版本任务名取自游戏本体本地化文本：任务 hash → 文本 ID 映射是 SkyeShade 的
 [HD2Runtime](https://github.com/SkyeShade/HD2Runtime) 研究成果，文本由

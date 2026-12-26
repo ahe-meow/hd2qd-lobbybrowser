@@ -16,7 +16,7 @@ List the public Helldivers 2 lobbies with the facts needed to choose one — pla
 
 ## Positioning
 
-An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks Steam for lobbies planet by planet in a short-lived scan process rather than making one worldwide query, keeps filter choices across sessions as presets, and uses Steam's own lobby invitation URI to join. The game's matchmaking offers no equivalent choice.
+Based on QLongYan's HD2LobbyBrowser — 基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改 — adapted as an HD2QD plugin. Upstream-derived parts follow the HD2LobbyBrowser 二创与分发许可 v1 (`LICENSE`); this plugin's own additions remain MIT (`LICENSE-MIT.txt`). It asks Steam for lobbies planet by planet in a short-lived scan process rather than making one worldwide query, keeps filter choices across sessions as presets, and uses Steam's own lobby invitation URI to join. The game's matchmaking offers no equivalent choice.
 
 ## Operating Context
 
@@ -46,7 +46,7 @@ An adaptation of QLongYan's HD2LobbyBrowser (MIT) as an HD2QD plugin. It asks St
 
 ## Brand Commitments
 
-- Name: HD2QD Lobby Browser. The upstream project (QLongYan / HD2LobbyBrowser, MIT) is credited in both docs and the UI.
+- Name: HD2QD Lobby Browser. Based on QLongYan's HD2LobbyBrowser — 基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改; credited in docs, release pages and the UI, with the full upstream license in `LICENSE` and no claim of being official or by the original author. Commercial use requires prior written authorization from QLongYan.
 - Voice: industrial, utilitarian, game-console — concise and confident, no decorative flourishes.
 - Feature parity with upstream V26–V35 is an explicit commitment; names and data come from upstream or the game, not invented copy. Parity includes naming a mission no table knows: inferred from its primary objective (labelled as such) or typed in by the player and kept locally.
 
