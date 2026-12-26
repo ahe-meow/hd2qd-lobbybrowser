@@ -2073,6 +2073,25 @@ namespace Hd2Qd.Verify
                 var split = readme.IndexOf("# HD2QD 大厅搜索器", StringComparison.Ordinal);
                 var en = split > 0 ? readme.Substring(0, split) : readme;
                 var zh = split > 0 ? readme.Substring(split) : "";
+                var zhLang = File.ReadAllText(Path.Combine(repo, "src", "Lang", "zh-CN.json"));
+                var enLang = File.ReadAllText(Path.Combine(repo, "src", "Lang", "en.json"));
+                var page = File.ReadAllText(Path.Combine(repo, "src", "BrowserWindow.cs"));
+                var annex = new[]
+                {
+                    "本软件基于 QLongYan 的《大厅搜索器》（HD2LobbyBrowser）修改而成，并非原作者发布。",
+                    "原作者：QLongYan",
+                    "B 站：https://space.bilibili.com/38739761",
+                    "A 网：https://ayakamods.com/mods/hd2lobbybrowser.6133/",
+                    "GitHub：https://github.com/QLongYan/HD2LobbyBrowser",
+                    "修改内容及由此产生的任何问题、风险与损失，均由修改者自行负责，与原作者无关。",
+                };
+                var annexOk = annex.All(s => zhLang.Contains(s) && enLang.Contains(s));
+                var aboutCardOk = page.Contains("const string AWeb = \"https://ayakamods.com/mods/hd2lobbybrowser.6133/\"")
+                    && page.Contains("Lead(\"about_annex_bili\"")
+                    && page.Contains("Lead(\"about_annex_a\"")
+                    && page.Contains("Lead(\"about_annex_github\"")
+                    && page.Contains("about_annex_author") && page.Contains("about_annex_disclaimer")
+                    && page.Contains("new Hyperlink(new Run(Words.Get(_lang, label)))");
                 var ok = en.Contains("基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改")
                     && !en.Contains("https://github.com/ahe-meow/HD2LobbyBrowser")
                     && zh.Contains("基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改")
@@ -2080,10 +2099,12 @@ namespace Hd2Qd.Verify
                     && license.Contains("HD2LobbyBrowser 二创与分发许可 v1")
                     && license.Contains("Copyright (c) 2026 QLongYan")
                     && license.Contains("附件 A") && license.Contains("https://ayakamods.com/mods/hd2lobbybrowser.6133/")
-                    && mit.Contains("Copyright (c) 2026 QLongYan") && mit.Contains("MIT License");
+                    && mit.Contains("Copyright (c) 2026 QLongYan") && mit.Contains("MIT License")
+                    && annexOk && aboutCardOk;
                 Check("upstream credit names original author", ok,
                     "en=" + en.Contains("QLongYan") + " zh=" + zh.Contains("QLongYan")
-                    + " license=" + license.Contains("二创与分发许可 v1") + " mit=" + mit.Contains("MIT License"));
+                    + " license=" + license.Contains("二创与分发许可 v1") + " mit=" + mit.Contains("MIT License")
+                    + " annex=" + annexOk + " aboutCard=" + aboutCardOk);
             }
             catch (Exception e)
             {

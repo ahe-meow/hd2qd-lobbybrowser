@@ -102,6 +102,7 @@ namespace Hd2Qd.LobbyBrowser
     {
         const string Upstream = "https://github.com/QLongYan/HD2LobbyBrowser";
         const string Bilibili = "https://space.bilibili.com/38739761";
+        const string AWeb = "https://ayakamods.com/mods/hd2lobbybrowser.6133/";
         const string Hd2Runtime = "https://github.com/SkyeShade/HD2Runtime";
         const string Filediver = "https://github.com/xypwn/filediver";
         const string PluginRepo = "https://github.com/ahe-meow/hd2qd-lobbybrowser";
@@ -939,12 +940,26 @@ namespace Hd2Qd.LobbyBrowser
                     },
                     new TextBlock
                     {
-                        Text = Words.Get(_lang, "about_upstream_detail"), FontSize = 12,
+                        Text = Words.Get(_lang, "about_annex_author"), FontSize = 12,
+                        Foreground = Theme.B("Ink"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 0),
+                    },
+                    Lead("about_annex_bili", Bilibili, "about_bili_open"),
+                    Lead("about_annex_a", AWeb, "about_a_open"),
+                    Lead("about_annex_github", Upstream, "about_repo_open"),
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "about_annex_disclaimer"), FontSize = 12,
                         Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 6, 0, 0),
                     },
-                    Lead("about_bili_label", Bilibili, "about_bili_open"),
-                    Lead("about_repo_label", Upstream, "about_repo_open"),
+                    new TextBlock
+                    {
+                        Text = Words.Get(_lang, "about_annex_en"), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 0),
+                        Visibility = _lang == "zh-CN" ? Visibility.Collapsed : Visibility.Visible,
+                    },
                     new TextBlock
                     {
                         FontSize = 12, Foreground = Theme.B("Muted"),
