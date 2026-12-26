@@ -39,7 +39,6 @@
   "rand_tip": "1–15 minutes is recommended; older rooms are more likely to have finished.",
   "rand_loadout": "Loadout",
   "rand_tip_loadout": "Loadout: the host has picked a mission but hasn't started it yet (choosing weapons / drop point) — you get a full run.",
-  "rand_min_short": "Min",
   "rand_none": "No room matches; widen the age range.",
   "rand_count": "{0} rooms match",
   "rand_min": "Newest age (minutes)",

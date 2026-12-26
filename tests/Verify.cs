@@ -1994,15 +1994,16 @@ namespace Hd2Qd.Verify
                 var steamSrc = File.Exists(Path.Combine(srcDir, "Steam.cs")) ? File.ReadAllText(Path.Combine(srcDir, "Steam.cs")) : "";
                 var enText = File.ReadAllText(Path.Combine(srcDir, "Lang", "en.json"));
                 var zhText = File.ReadAllText(Path.Combine(srcDir, "Lang", "zh-CN.json"));
-                var keys = new[] { "loadout", "loadout_tip", "rand_loadout", "rand_min_short", "rand_tip_loadout", "rand_desc" };
+                var keys = new[] { "loadout", "loadout_tip", "rand_loadout", "rand_tip_loadout", "rand_desc" };
                 var wordsOk = keys.All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\""))
                     && Word("zh-CN", "loadout") == "正在配装" && Word("en", "loadout") == "Loadout"
-                    && Word("zh-CN", "rand_min_short") == "最短" && Word("en", "rand_min_short") == "Min";
+                    && !enText.Contains("\"rand_min_short\"") && !zhText.Contains("\"rand_min_short\"");
                 var uiOk = cols.Length == 13 && cols[12] >= 0.65
                     && rowXaml.Contains("{Binding Loadout}") && rowXaml.Contains("{Binding LoadoutTip}")
                     && rowXaml.Contains("{Binding AgeText}") && rowXaml.Contains("$Green$")
                     && steamSrc.Contains("Room.IsLoadout(created, diff17)")
-                    && pageSrc.Contains("Minimum = -1") && pageSrc.Contains("rand_min_short")
+                    && pageSrc.Contains("Minimum = -1") && !pageSrc.Contains("rand_min_short")
+                    && !pageSrc.Contains("minLabel.Text =")
                     && pageSrc.Contains("rand_tip_loadout") && pageSrc.Contains("rand_loadout");
                 Check("v36 loadout state and random-join slot",
                     predicateOk && roomStateOk && presetOk && wordsOk && uiOk,
@@ -3634,6 +3635,15 @@ namespace Hd2Qd.Verify
                     else if (node is System.Windows.Controls.Decorator decorator) Collect(decorator.Child, found);
                     else if (node is System.Windows.Controls.ContentControl content) Collect(content.Content as DependencyObject, found);
                 }
+                void CollectText(DependencyObject node, List<string> found)
+                {
+                    if (node == null) return;
+                    if (node is System.Windows.Controls.TextBlock text) found.Add(text.Text);
+                    if (node is System.Windows.Controls.Panel panel)
+                        foreach (var child in panel.Children.OfType<DependencyObject>()) CollectText(child, found);
+                    else if (node is System.Windows.Controls.Decorator decorator) CollectText(decorator.Child, found);
+                    else if (node is System.Windows.Controls.ContentControl content) CollectText(content.Content as DependencyObject, found);
+                }
                 List<System.Windows.Controls.Slider> Sliders(System.Windows.Controls.Primitives.Popup popup)
                 {
                     var found = new List<System.Windows.Controls.Slider>();
@@ -3667,7 +3677,15 @@ namespace Hd2Qd.Verify
                 var ldSliders = Sliders(ldPopup);
                 if (ldSliders.Count != 2)
                 { Check("random join loadout slot at min -1", false, "sliders=" + ldSliders.Count); return; }
+                var wordsType = asm.GetType("Hd2Qd.LobbyBrowser.Words", false);
+                var getWord = wordsType?.GetMethod("Get", BindingFlags.Public | BindingFlags.Static);
+                var expectMinLabel = getWord == null ? "" : (string)getWord.Invoke(null, new object[] { "en", "rand_min" });
+                var labelsBefore = new List<string>();
+                CollectText(ldPopup?.Child, labelsBefore);
                 ldSliders[0].Value = -1;
+                var labelsAfter = new List<string>();
+                CollectText(ldPopup?.Child, labelsAfter);
+                var labelStable = expectMinLabel != "" && labelsBefore.Contains(expectMinLabel) && labelsAfter.Contains(expectMinLabel);
                 var ldMin = (int)minField.GetValue(page);
                 var ldMaxDisabled = !ldSliders[1].IsEnabled && ldSliders[1].Opacity < 1;
                 ldSliders[0].Value = 0;
@@ -3681,9 +3699,9 @@ namespace Hd2Qd.Verify
                 var ldDisabledAgain = ldAgain.Count == 2 && !ldAgain[1].IsEnabled && ldAgain[1].Opacity < 1;
                 ldReopen.IsOpen = false;
                 Check("random join loadout slot at min -1",
-                    ldMin == -1 && ldMaxDisabled && maxBack && ldShown == -1 && ldDisabledAgain,
+                    ldMin == -1 && ldMaxDisabled && maxBack && ldShown == -1 && ldDisabledAgain && labelStable,
                     "saved=" + ldMin + " disabled=" + ldMaxDisabled + " back=" + maxBack +
-                    " shown=" + ldShown + " again=" + ldDisabledAgain);
+                    " shown=" + ldShown + " again=" + ldDisabledAgain + " label=" + labelStable);
             }
             catch (Exception e)
             {
@@ -4508,6 +4526,8 @@ namespace Hd2Qd.Verify
                     var popup = (System.Windows.Controls.Primitives.Popup)pageType.GetField("_openPopup", flags).GetValue(page);
                     if (popup != null && popup.Child is FrameworkElement card)
                     {
+                        card.UpdateLayout();
+                        Shot(card, "loadout-random-normal-" + suffix + ".png");
                         var sliders = Descendants(card).OfType<System.Windows.Controls.Slider>().ToList();
                         if (sliders.Count >= 2) sliders[0].Value = -1;
                         card.UpdateLayout();

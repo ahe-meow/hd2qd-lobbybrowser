@@ -1038,7 +1038,7 @@ namespace Hd2Qd.LobbyBrowser
             var minLoadout = new Border
             {
                 Background = Tags.Brush("green"), BorderBrush = Theme.B("TapeInk"), BorderThickness = new Thickness(1),
-                Padding = new Thickness(5, 0, 5, 0), Height = 20,
+                Padding = new Thickness(5, 0, 5, 0), Height = 20, HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
                 ToolTip = Words.Get(_lang, "loadout_tip"),
                 Child = new TextBlock
@@ -1047,7 +1047,7 @@ namespace Hd2Qd.LobbyBrowser
                     Foreground = Theme.B("TapeInk"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0),
                 },
             };
-            var minValueCell = new Grid { VerticalAlignment = VerticalAlignment.Center };
+            var minValueCell = new Grid { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
             minValueCell.Children.Add(minValue);
             minValueCell.Children.Add(minLoadout);
             var maxValue = new TextBlock
@@ -1072,27 +1072,32 @@ namespace Hd2Qd.LobbyBrowser
             var minSlider = new Slider
             {
                 Style = Theme.S("Range"), Minimum = -1, Maximum = 60, Value = min,
-                IsSnapToTickEnabled = true, TickFrequency = 1, Width = 150,
-                VerticalAlignment = VerticalAlignment.Center,
+                IsSnapToTickEnabled = true, TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center,
             };
             var maxSlider = new Slider
             {
                 Style = Theme.S("Range"), Minimum = 0, Maximum = 60, Value = max,
-                IsSnapToTickEnabled = true, TickFrequency = 1, Width = 150,
-                VerticalAlignment = VerticalAlignment.Center,
+                IsSnapToTickEnabled = true, TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center,
             };
-            DockPanel Row(string label, Slider slider, FrameworkElement value, out TextBlock labelText)
+            Grid Row(string label, Slider slider, FrameworkElement value, out TextBlock labelText)
             {
                 labelText = new TextBlock
                 {
                     Text = label, FontSize = 12, Foreground = Theme.B("Muted"),
                     Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
                 };
-                var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-                DockPanel.SetDock(value, Dock.Right);
-                row.Children.Add(value);
+                var row = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(134) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+                Grid.SetColumn(labelText, 0);
                 row.Children.Add(labelText);
+                slider.Margin = new Thickness(0, 0, 8, 0);
+                Grid.SetColumn(slider, 1);
                 row.Children.Add(slider);
+                Grid.SetColumn(value, 2);
+                row.Children.Add(value);
                 return row;
             }
             var tip = new TextBlock
@@ -1101,7 +1106,7 @@ namespace Hd2Qd.LobbyBrowser
                 Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 10, 0, 0),
             };
-            var minRow = Row(Words.Get(_lang, "rand_min"), minSlider, minValueCell, out var minLabel);
+            var minRow = Row(Words.Get(_lang, "rand_min"), minSlider, minValueCell, out _);
             var maxRow = Row(Words.Get(_lang, "rand_max"), maxSlider, maxValue, out var maxLabel);
             void Sync()
             {
@@ -1113,7 +1118,6 @@ namespace Hd2Qd.LobbyBrowser
                 if (minSlider.Value != lo) minSlider.Value = lo;
                 if (maxSlider.Value != hi) maxSlider.Value = hi;
                 var loadout = lo < 0;
-                minLabel.Text = Words.Get(_lang, loadout ? "rand_min_short" : "rand_min");
                 minValue.Text = lo.ToString(CultureInfo.InvariantCulture);
                 minValue.Visibility = loadout ? Visibility.Collapsed : Visibility.Visible;
                 minLoadout.Visibility = loadout ? Visibility.Visible : Visibility.Collapsed;
@@ -1164,7 +1168,7 @@ namespace Hd2Qd.LobbyBrowser
                 },
             };
             var card = Theme.SolidCard(body, 14);
-            card.Width = 360;
+            card.Width = 390;
             popup.Child = card;
             Sync();
             popup.IsOpen = true;
