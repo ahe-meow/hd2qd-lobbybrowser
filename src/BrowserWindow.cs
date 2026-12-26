@@ -976,13 +976,6 @@ namespace Hd2Qd.LobbyBrowser
                     },
                     new TextBlock
                     {
-                        Text = Words.Get(_lang, "about_annex_en"), FontSize = 12,
-                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(0, 6, 0, 0),
-                        Visibility = _lang == "zh-CN" ? Visibility.Collapsed : Visibility.Visible,
-                    },
-                    new TextBlock
-                    {
                         FontSize = 12, Foreground = Theme.B("Muted"),
                         TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
                         Inlines =

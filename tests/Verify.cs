@@ -2206,7 +2206,7 @@ namespace Hd2Qd.Verify
                 var zhLang = File.ReadAllText(Path.Combine(repo, "src", "Lang", "zh-CN.json"));
                 var enLang = File.ReadAllText(Path.Combine(repo, "src", "Lang", "en.json"));
                 var page = File.ReadAllText(Path.Combine(repo, "src", "BrowserWindow.cs"));
-                var annex = new[]
+                var annexZh = new[]
                 {
                     "本软件基于 QLongYan 的《大厅搜索器》（HD2LobbyBrowser）修改而成，并非原作者发布。",
                     "原作者：QLongYan",
@@ -2215,7 +2215,18 @@ namespace Hd2Qd.Verify
                     "GitHub：https://github.com/QLongYan/HD2LobbyBrowser",
                     "修改内容及由此产生的任何问题、风险与损失，均由修改者自行负责，与原作者无关。",
                 };
-                var annexOk = annex.All(s => zhLang.Contains(s) && enLang.Contains(s));
+                var annexEn = new[]
+                {
+                    "This software is modified from QLongYan's HD2LobbyBrowser and is not released by the original author.",
+                    "Original author: QLongYan",
+                    "QLongYan on Bilibili",
+                    "HD2LobbyBrowser on Ayakamods",
+                    "Upstream GitHub repository",
+                    "Changes and any problems, risks or losses caused by them are the modifier's sole responsibility, unrelated to the original author.",
+                };
+                var annexOk = annexZh.All(s => zhLang.Contains(s)) && annexEn.All(s => enLang.Contains(s))
+                    && !annexZh.Any(s => enLang.Contains(s))
+                    && !zhLang.Contains("about_annex_en") && !enLang.Contains("about_annex_en");
                 var aboutCardOk = page.Contains("const string AWeb = \"https://ayakamods.com/mods/hd2lobbybrowser.6133/\"")
                     && page.Contains("Lead(\"about_annex_bili\"")
                     && page.Contains("Lead(\"about_annex_a\"")

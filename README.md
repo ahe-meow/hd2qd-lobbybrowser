@@ -20,7 +20,7 @@ required attribution; paid content, in-app purchases, ads or sponsor unlocks nee
 authorization from QLongYan via Bilibili (<https://space.bilibili.com/38739761>).
 
 Original author: QLongYan — Bilibili: <https://space.bilibili.com/38739761>;
-A网: <https://ayakamods.com/mods/hd2lobbybrowser.6133/>;
+Ayakamods: <https://ayakamods.com/mods/hd2lobbybrowser.6133/>;
 GitHub: <https://github.com/QLongYan/HD2LobbyBrowser>. This is a modified version, not a release
 by the original author.
 
