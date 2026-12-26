@@ -215,13 +215,15 @@ namespace Hd2Qd.Verify
                 if (pick == null || pool == null || normalize == null || roomType == null)
                 { Check("random join pools and picks", false, "RandomJoin missing"); return; }
                 var instance = BindingFlags.NonPublic | BindingFlags.Instance;
-                object Room(ulong lobby, long age, int members, int? ping)
+                var loadoutProp = roomType.GetProperty("Loadout", BindingFlags.Public | BindingFlags.Instance);
+                object Room(ulong lobby, long age, int members, int? ping, bool loadout = false)
                 {
                     var room = Activator.CreateInstance(roomType, true);
                     roomType.GetField("Lobby", instance).SetValue(room, lobby);
                     roomType.GetField("Age", instance).SetValue(room, age);
                     roomType.GetField("Members", instance).SetValue(room, members);
                     roomType.GetField("Ping", instance).SetValue(room, ping);
+                    loadoutProp?.SetValue(room, loadout);
                     return room;
                 }
                 var listType = typeof(List<>).MakeGenericType(roomType);
@@ -253,10 +255,29 @@ namespace Hd2Qd.Verify
                 var x = Room(6, 100, 3, 50);
                 var y = Room(7, 100, 1, 50);
                 var fewer = Picked(Rooms(x, y), 1, 15, "");
+                // V36: min = -1 selects loadout rooms only; their age is ignored (none in
+                // 0-60 min), the pick skips the 30 s age batch and goes straight to ping/members.
+                var ldOld = Room(10, 500, 1, 20, true);
+                var ldFresh = Room(11, 10, 1, 80, true);
+                var ldSelf = Room(12, -1, 1, 1, true);
+                var ldPlain = Room(13, 300, 1, 5, false);
+                var ldRooms = Rooms(ldOld, ldFresh, ldSelf, ldPlain);
+                var ldPool = Pooled(ldRooms, -1, 15, "12");
+                var ldPoolClamped = Pooled(ldRooms, -5, 15, "12");
+                var ldPick = Picked(ldRooms, -1, 15, "12");
+                var ldInAge = Pooled(ldRooms, 0, 60, "12");
+                var normArgs = new object[] { -5, 99 };
+                normalize.Invoke(null, normArgs);
+                var normSwap = new object[] { 15, -5 };
+                normalize.Invoke(null, normSwap);
+                var ldOk = ldPool == 2 && ldPoolClamped == 2 && ldPick == 10 && ldInAge == 1
+                    && (int)normArgs[0] == -1 && (int)normArgs[1] == 60
+                    && (int)normSwap[0] == 0 && (int)normSwap[1] == 15;
                 Check("random join pools and picks",
-                    withSelf == 2 && swapped == 2 && poolOut == 4 && poolIn == 5 && none == 0 && fewer == 7,
+                    withSelf == 2 && swapped == 2 && poolOut == 4 && poolIn == 5 && none == 0 && fewer == 7 && ldOk,
                     "self=" + withSelf + " swapped=" + swapped + " pool=" + poolOut + "/" + poolIn +
-                    " none=" + none + " fewer=" + fewer);
+                    " none=" + none + " fewer=" + fewer + " loadout=" + ldPool + "/" + ldPoolClamped + "/" + ldPick + "/" + ldInAge
+                    + " norm=" + normArgs[0] + "/" + normArgs[1] + " swap=" + normSwap[0] + "/" + normSwap[1]);
             }
             catch (Exception e)
             {
@@ -1885,6 +1906,113 @@ namespace Hd2Qd.Verify
             Check("age follows the current clock",
                 lt1 == "<1分钟" && min == "12分钟前" && gt == ">15分钟" && unknown == "未知",
                 lt1 + " / " + min + " / " + gt + " / " + unknown);
+        }
+
+        /// <summary>V36: the loadout state — keys 17 (difficulty) and 18 (mission start time),
+        /// the column badge and tooltip, the preset's -1 slot and the UI wiring.</summary>
+        static void CheckLoadout(Assembly asm)
+        {
+            try
+            {
+                var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room", false);
+                var wordsType = asm.GetType("Hd2Qd.LobbyBrowser.Words", false);
+                var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage", false);
+                var presetType = asm.GetType("Hd2Qd.LobbyBrowser.Preset", false);
+                var presetsType = asm.GetType("Hd2Qd.LobbyBrowser.Presets", false);
+                var flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var inst = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+                if (roomType == null || wordsType == null || pageType == null || presetType == null || presetsType == null)
+                { Check("v36 loadout state and random-join slot", false, "Room/LobbyPage/Preset missing"); return; }
+                var getWord = wordsType.GetMethod("Get", BindingFlags.Public | BindingFlags.Static);
+                string Word(string lang, string key) => getWord == null ? "" : (string)getWord.Invoke(null, new object[] { lang, key });
+
+                var isLoadout = roomType.GetMethod("IsLoadout", flags);
+                var predicateOk = isLoadout != null
+                    && (bool)isLoadout.Invoke(null, new object[] { "", 5 })
+                    && (bool)isLoadout.Invoke(null, new object[] { "0", 1 })
+                    && !(bool)isLoadout.Invoke(null, new object[] { "1700000000", 5 })
+                    && !(bool)isLoadout.Invoke(null, new object[] { "", 0 })
+                    && !(bool)isLoadout.Invoke(null, new object[] { "0", 0 })
+                    && !(bool)isLoadout.Invoke(null, new object[] { "junk", 5 })
+                    && !(bool)isLoadout.Invoke(null, new object[] { "", -1 });
+
+                var loadoutProp = roomType.GetProperty("Loadout", BindingFlags.Public | BindingFlags.Instance);
+                var tipProp = roomType.GetProperty("LoadoutTip", BindingFlags.Public | BindingFlags.Instance);
+                var ageTextProp = roomType.GetProperty("AgeText", BindingFlags.Public | BindingFlags.Instance);
+                var ageField = roomType.GetField("Age", inst);
+                var dress = roomType.GetMethod("Dress", inst);
+                var toJson = roomType.GetMethod("ToJson", inst);
+                var fromJson = roomType.GetMethod("FromJson", flags);
+                var roomStateOk = false;
+                if (loadoutProp != null && tipProp != null && ageTextProp != null && ageField != null && dress != null
+                    && toJson != null && fromJson != null)
+                {
+                    var room = Activator.CreateInstance(roomType, true);
+                    loadoutProp.SetValue(room, true);
+                    dress.Invoke(room, new object[] { "zh-CN" });
+                    var zhAgeText = (string)ageTextProp.GetValue(room, null);
+                    var zhAge = (long)ageField.GetValue(room);
+                    var zhTip = (string)tipProp.GetValue(room, null);
+                    dress.Invoke(room, new object[] { "en" });
+                    var enAgeText = (string)ageTextProp.GetValue(room, null);
+                    var enTip = (string)tipProp.GetValue(room, null);
+                    var json = (Dictionary<string, object>)toJson.Invoke(room, null);
+                    var back = fromJson.Invoke(null, new object[] { json });
+                    roomStateOk = zhAgeText == "正在配装" && enAgeText == "Loadout" && zhAge == -1
+                        && zhTip == Word("zh-CN", "loadout_tip") && enTip == Word("en", "loadout_tip")
+                        && Equals(json["loadout"], true) && Equals(loadoutProp.GetValue(back, null), true);
+                }
+
+                var presetOk = false;
+                var randMinField = presetType.GetField("RandMin", inst);
+                var randMaxField = presetType.GetField("RandMax", inst);
+                if (randMinField != null && randMaxField != null)
+                {
+                    var home = Path.Combine(Home(), "loadout-preset-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(home);
+                    var listType = typeof(List<>).MakeGenericType(presetType);
+                    var list = (System.Collections.IList)Activator.CreateInstance(listType);
+                    var one = Activator.CreateInstance(presetType, true);
+                    presetType.GetField("Name", inst).SetValue(one, "loadout");
+                    randMinField.SetValue(one, -1);
+                    randMaxField.SetValue(one, 15);
+                    list.Add(one);
+                    var save = presetsType.GetMethod("Save", flags);
+                    var load = presetsType.GetMethod("Load", flags);
+                    var saveErr = save != null && load != null ? save.Invoke(null, new object[] { home, list }) as string : "missing";
+                    var back = load != null ? load.Invoke(null, new object[] { home }) as System.Collections.IList : null;
+                    var first = back != null && back.Count == 1 ? back[0] : null;
+                    presetOk = saveErr == null && first != null
+                        && (int)randMinField.GetValue(first) == -1 && (int)randMaxField.GetValue(first) == 15;
+                }
+
+                var cols = (double[])pageType.GetField("Columns", flags).GetValue(null);
+                var rowXaml = pageType.GetProperty("Row", flags)?.GetValue(null) as string ?? "";
+                var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(asm.Location), ".."));
+                var srcDir = Path.Combine(root, "src");
+                var pageSrc = File.Exists(Path.Combine(srcDir, "BrowserWindow.cs")) ? File.ReadAllText(Path.Combine(srcDir, "BrowserWindow.cs")) : "";
+                var steamSrc = File.Exists(Path.Combine(srcDir, "Steam.cs")) ? File.ReadAllText(Path.Combine(srcDir, "Steam.cs")) : "";
+                var enText = File.ReadAllText(Path.Combine(srcDir, "Lang", "en.json"));
+                var zhText = File.ReadAllText(Path.Combine(srcDir, "Lang", "zh-CN.json"));
+                var keys = new[] { "loadout", "loadout_tip", "rand_loadout", "rand_min_short", "rand_tip_loadout", "rand_desc" };
+                var wordsOk = keys.All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\""))
+                    && Word("zh-CN", "loadout") == "正在配装" && Word("en", "loadout") == "Loadout"
+                    && Word("zh-CN", "rand_min_short") == "最短" && Word("en", "rand_min_short") == "Min";
+                var uiOk = cols.Length == 13 && cols[12] >= 0.65
+                    && rowXaml.Contains("{Binding Loadout}") && rowXaml.Contains("{Binding LoadoutTip}")
+                    && rowXaml.Contains("{Binding AgeText}") && rowXaml.Contains("$Green$")
+                    && steamSrc.Contains("Room.IsLoadout(created, diff17)")
+                    && pageSrc.Contains("Minimum = -1") && pageSrc.Contains("rand_min_short")
+                    && pageSrc.Contains("rand_tip_loadout") && pageSrc.Contains("rand_loadout");
+                Check("v36 loadout state and random-join slot",
+                    predicateOk && roomStateOk && presetOk && wordsOk && uiOk,
+                    "pred=" + predicateOk + " room=" + roomStateOk + " preset=" + presetOk + " words=" + wordsOk + " ui=" + uiOk
+                    + " col=" + (cols != null && cols.Length == 13 ? cols[12].ToString("0.00") : "?"));
+            }
+            catch (Exception e)
+            {
+                Check("v36 loadout state and random-join slot", false, (e.InnerException ?? e).Message);
+            }
         }
 
         /// <summary>The language rule: a manager tag maps onto the two this plugin has, and the
@@ -3531,6 +3659,31 @@ namespace Hd2Qd.Verify
                 Check("random join range survives reopen and preset",
                     savedMin == 5 && savedMax == 10 && shownMin == 5 && shownMax == 10,
                     "saved=" + savedMin + "/" + savedMax + " shown=" + shownMin + "/" + shownMax);
+
+                // V36: the leftmost stop (-1) is the loadout slot: it persists like any other
+                // value, and while it is chosen the longest-age slider is disabled and dimmed.
+                pickRandom.Invoke(page, null);
+                var ldPopup = popupField.GetValue(page) as System.Windows.Controls.Primitives.Popup;
+                var ldSliders = Sliders(ldPopup);
+                if (ldSliders.Count != 2)
+                { Check("random join loadout slot at min -1", false, "sliders=" + ldSliders.Count); return; }
+                ldSliders[0].Value = -1;
+                var ldMin = (int)minField.GetValue(page);
+                var ldMaxDisabled = !ldSliders[1].IsEnabled && ldSliders[1].Opacity < 1;
+                ldSliders[0].Value = 0;
+                var maxBack = ldSliders[1].IsEnabled && ldSliders[1].Opacity >= 1;
+                ldSliders[0].Value = -1;
+                ldPopup.IsOpen = false;
+                pickRandom.Invoke(page, null);
+                var ldReopen = popupField.GetValue(page) as System.Windows.Controls.Primitives.Popup;
+                var ldAgain = Sliders(ldReopen);
+                var ldShown = ldAgain.Count == 2 ? (int)ldAgain[0].Value : -99;
+                var ldDisabledAgain = ldAgain.Count == 2 && !ldAgain[1].IsEnabled && ldAgain[1].Opacity < 1;
+                ldReopen.IsOpen = false;
+                Check("random join loadout slot at min -1",
+                    ldMin == -1 && ldMaxDisabled && maxBack && ldShown == -1 && ldDisabledAgain,
+                    "saved=" + ldMin + " disabled=" + ldMaxDisabled + " back=" + maxBack +
+                    " shown=" + ldShown + " again=" + ldDisabledAgain);
             }
             catch (Exception e)
             {
@@ -3882,6 +4035,7 @@ namespace Hd2Qd.Verify
             if (args.Contains("--scan")) return ProbeScan(target);
             if (args.Contains("--presets")) return ShowPresets(path);
             if (args.Contains("--tags")) return ShowTags(path);
+            if (args.Contains("--loadout")) return ShowLoadout(path);
             Console.WriteLine("Plugin: " + path);
             if (!File.Exists(path)) { Console.WriteLine("FAIL  file not found"); return 2; }
 
@@ -4015,6 +4169,7 @@ namespace Hd2Qd.Verify
             CheckFinalMergeAndProgress(asm);
             CheckProgress(asm);
             CheckAge(asm);
+            CheckLoadout(asm);
             CheckLanguage(asm);
             CheckScanSettings(asm);
             CheckScanChooseCount(asm);
@@ -4249,6 +4404,118 @@ namespace Hd2Qd.Verify
                 pageType.GetMethod("UpdateFilterLabels", flags).Invoke(page, null);
                 content.UpdateLayout();
                 Shot(content, "tags-window-cross.png");
+                app.Shutdown();
+            };
+            timer.Start();
+            app.Run();
+            return 0;
+        }
+
+        /// <summary>Renders sample rows with a loadout room and the random-join panel in its
+        /// loadout stop, in both languages, for visual review.</summary>
+        static int ShowLoadout(string path)
+        {
+            var asm = Assembly.LoadFrom(path);
+            var pageType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyPage");
+            var roomType = asm.GetType("Hd2Qd.LobbyBrowser.Room");
+            var theme = asm.GetType("Hd2Qd.LobbyBrowser.Theme");
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var ground = (Brush)theme.GetMethod("B", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { "Ground900" });
+            var ink = (Brush)theme.GetMethod("B", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { "Ink" });
+            var shown = new List<Tuple<string, object, FrameworkElement, Window>>();
+            foreach (var lang in new[] { "zh-CN", "en" })
+            {
+                var home = Path.Combine(Home(), "loadout-shot-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(home);
+                var shellType = asm.GetType("Hd2Qd.LobbyBrowser.LobbyShell");
+                var shell = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(shellType);
+                var host = new Dictionary<string, object> { ["lang"] = lang, ["home"] = home };
+                var page = Activator.CreateInstance(pageType, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                    null, new object[] { lang, host, shell }, null);
+                var rooms = (System.Collections.IList)pageType.GetField("_rooms", flags).GetValue(page);
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                Func<ulong, long, bool, string, object> Make = (lobby, age, loadout, mission) =>
+                {
+                    var r = Activator.CreateInstance(roomType, true);
+                    roomType.GetField("Lobby", flags).SetValue(r, lobby);
+                    roomType.GetField("Planet", flags).SetValue(r, 92);
+                    roomType.GetField("Difficulty", flags).SetValue(r, 7);
+                    roomType.GetField("Members", flags).SetValue(r, 2);
+                    roomType.GetField("Limit", flags).SetValue(r, 4);
+                    roomType.GetField("Privacy", flags).SetValue(r, 0);
+                    roomType.GetField("Session", flags).SetValue(r, true);
+                    roomType.GetField("Crossplay", flags).SetValue(r, "1");
+                    roomType.GetField("HostId", flags).SetValue(r, "76561198055677224");
+                    roomType.GetField("Host", flags).SetValue(r, "ahe-meow");
+                    roomType.GetField("MissionHash", flags).SetValue(r, mission);
+                    roomType.GetField("HostResolved", flags).SetValue(r, true);
+                    roomType.GetField("Ping", flags).SetValue(r, 42);
+                    if (age > 0) roomType.GetField("Created", flags).SetValue(r, now - age);
+                    roomType.GetProperty("Loadout", BindingFlags.Public | BindingFlags.Instance).SetValue(r, loadout);
+                    roomType.GetMethod("Dress", flags).Invoke(r, new object[] { lang });
+                    roomType.GetMethod("ShowPing", flags).Invoke(r, null);
+                    rooms.Add(r);
+                    return r;
+                };
+                Make(1, 0, true, "5b633ea7");
+                Make(2, 120, false, "5b633ea7");
+                Make(3, 0, false, "5b633ea7");
+                pageType.GetMethod("DressTags", flags).Invoke(page, null);
+                pageType.GetMethod("ShowRows", flags).Invoke(page, new object[] { false });
+                var content = (FrameworkElement)pageType.GetProperty("Root", flags).GetValue(page);
+                var window = new Window
+                {
+                    Title = "loadout " + lang, Width = 1300, Height = 800,
+                    Background = ground, Foreground = ink,
+                    FontFamily = new FontFamily("Bahnschrift, Microsoft YaHei UI"), FontSize = 14, Content = content,
+                };
+                window.Show();
+                shown.Add(Tuple.Create(lang, page, content, window));
+            }
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+            timer.Tick += (s, e) =>
+            {
+                timer.Stop();
+                foreach (var item in shown)
+                {
+                    var lang = item.Item1;
+                    var page = item.Item2;
+                    var content = item.Item3;
+                    var suffix = lang == "zh-CN" ? "zh" : "en";
+                    content.UpdateLayout();
+                    var listBox = Descendants(content).OfType<System.Windows.Controls.ListBox>().FirstOrDefault();
+                    if (listBox != null && listBox.Items.Count > 0) listBox.SelectedIndex = 0;
+                    content.UpdateLayout();
+                    void Shot(FrameworkElement element, string file)
+                    {
+                        element.UpdateLayout();
+                        var w = (int)Math.Max(1, element.ActualWidth);
+                        var h = (int)Math.Max(1, element.ActualHeight);
+                        var bitmap = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                        var groundVisual = new DrawingVisual();
+                        using (var dc = groundVisual.RenderOpen())
+                            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x0C, 0x0E, 0x11)), null, new Rect(0, 0, w, h));
+                        bitmap.Render(groundVisual);
+                        bitmap.Render(element);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                        using (var stream = File.Create(Path.Combine(Directory.GetCurrentDirectory(), file))) encoder.Save(stream);
+                        Console.WriteLine("PASS  " + file + " (" + w + "x" + h + ")");
+                    }
+                    Shot(content, "loadout-window-" + suffix + ".png");
+                    pageType.GetMethod("PickRandom", flags).Invoke(page, null);
+                    var popup = (System.Windows.Controls.Primitives.Popup)pageType.GetField("_openPopup", flags).GetValue(page);
+                    if (popup != null && popup.Child is FrameworkElement card)
+                    {
+                        var sliders = Descendants(card).OfType<System.Windows.Controls.Slider>().ToList();
+                        if (sliders.Count >= 2) sliders[0].Value = -1;
+                        card.UpdateLayout();
+                        Shot(card, "loadout-random-" + suffix + ".png");
+                        popup.IsOpen = false;
+                    }
+                    item.Item4.Close();
+                }
                 app.Shutdown();
             };
             timer.Start();

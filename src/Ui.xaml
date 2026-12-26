@@ -15,6 +15,7 @@
   <SolidColorBrush x:Key="Yellow" Color="#FFD23F"/>
   <SolidColorBrush x:Key="Blue" Color="#5AAAFF"/>
   <SolidColorBrush x:Key="Red" Color="#E5484D"/>
+  <SolidColorBrush x:Key="Green" Color="#4CC38A"/>
   <SolidColorBrush x:Key="TapeInk" Color="#14120A"/>
   <SolidColorBrush x:Key="YellowWash" Color="#1FFFD23F"/>
 

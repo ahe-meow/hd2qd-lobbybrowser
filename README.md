@@ -9,7 +9,7 @@ the Steam client is not running, refresh asks you to start it first.
 Based on QLongYan's [HD2LobbyBrowser](https://github.com/QLongYan/HD2LobbyBrowser) —
 基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改 — the lobby scan, the lobby keys and the name
 tables are that program's, ported to a manager plugin. Features are kept in step with upstream; this
-build carries V26–V35.
+build carries V26–V36.
 
 ## License
 
@@ -39,6 +39,14 @@ age. Every column but SOS sorts: click its name, click again to turn it round.
 The age column uses the lobby's own creation timestamp and keeps up with the clock while the
 window is open: `<1 min`, `N min ago` up to 15, `>15 min` after that, or `Unknown` when Steam
 publishes no usable time.
+
+Upstream V36: a room whose host has picked a mission but not started it yet (lobby key 17
+difficulty 1–10, key 18 empty or `0`) is still in loadout — its age cell shows a green **Loadout**
+badge with a hover note, and sorting by age puts loadout rooms first. **Random join** picks from
+the filtered rows by the age range in minutes (0–60, kept in presets); sliding the **Min** slider to
+its far-left stop shows **Loadout** and limits the pool to loadout rooms (the **Max** slider is
+disabled), then picks by lower ping and fewer players without an age batch. The 0–60 minute range
+never includes loadout rooms.
 
 Upstream V26–V30 additions: **Map type** (from the mission hash; a room with several scenes
 matches any selected type) and **Variant** (planet-level war effects, cached for five minutes)
@@ -352,6 +360,12 @@ GitHub：<https://github.com/QLongYan/HD2LobbyBrowser>
 
 建立时间取自大厅自己公布的创建时间戳，窗口开着时会跟着实际时间走：不足 1 分钟显示 `<1分钟`，
 1–15 分钟显示如 `12分钟前`，超过 15 分钟显示 `>15分钟`，Steam 没给出可用时间则显示 `未知`。
+
+上游 V36：房主已选好任务（大厅键 17 难度 1–10）但任务还没开始（键 18 为空或 `0`）的房正在配装——
+「建立」列显示绿色**正在配装**徽章（悬停有说明），按「建立」排序时排在最前。**随机加入**按建立时间
+范围（0–60 分钟，随预设保存）从已筛选结果里挑房；把**最短**滑块滑到最左一档会显示**正在配装**，
+只保留正在配装的房（**最长**滑块禁用），并跳过 30 秒批次直接按延迟低、人数少挑选。0–60 分钟范围
+不含正在配装的房。
 
 上游 V33–V35 增补，关注改为房主标签：**标签**列在「房主」右边，显示房主第一个标签的色块（右侧 `+N`
 为其余标签数）；悬停或点击打开标签卡片（用户名 · 房主标识、按顺序排列的标签色块、`+` 添加）。有稳定 id

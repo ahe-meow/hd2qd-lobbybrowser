@@ -48,7 +48,7 @@ Based on QLongYan's HD2LobbyBrowser — 基于 QLongYan 的大厅搜索器（HD2
 
 - Name: HD2QD Lobby Browser. Based on QLongYan's HD2LobbyBrowser — 基于 QLongYan 的大厅搜索器（HD2LobbyBrowser）修改; credited in docs, release pages and the UI, with the full upstream license in `LICENSE` and no claim of being official or by the original author. Commercial use requires prior written authorization from QLongYan.
 - Voice: industrial, utilitarian, game-console — concise and confident, no decorative flourishes.
-- Feature parity with upstream V26–V35 is an explicit commitment; names and data come from upstream or the game, not invented copy. Parity includes naming a mission no table knows: inferred from its primary objective (labelled as such) or typed in by the player and kept locally.
+- Feature parity with upstream V26–V36 is an explicit commitment; names and data come from upstream or the game, not invented copy. Parity includes naming a mission no table knows: inferred from its primary objective (labelled as such) or typed in by the player and kept locally.
 
 ## Evidence on Hand
 

@@ -112,8 +112,9 @@ namespace Hd2Qd.LobbyBrowser
         enum Sort { Planet, Front, Diff, Members, Mission, Privacy, Platform, Region, Ping, Host, Age }
 
         // the table's columns, in the same stars in the header and in every row
-        // the front column carries the variant names under the front, so it needs room
-        static readonly double[] Columns = { 1.2, 1.15, 0.6, 0.54, 1.1, 0.55, 0.5, 0.55, 0.32, 0.6, 0.85, 1.0, 0.48 };
+        // the front column carries the variant names under the front, so it needs room;
+        // the age column fits the loadout badge as well as an age
+        static readonly double[] Columns = { 1.1, 1.06, 0.6, 0.54, 1.05, 0.55, 0.5, 0.55, 0.32, 0.6, 0.85, 1.0, 0.72 };
         static readonly string[] Heads = { "col_planet", "col_front", "col_diff", "col_members", "col_mission", "col_priv", "col_platform", "col_region", "col_sos", "col_ping", "col_host", "col_tag", "col_age" };
         static readonly bool[] AlignRight = { false, false, false, true, false, false, false, false, false, true, false, false, true };
         static readonly bool[] Numeric = { false, false, false, true, false, false, false, false, false, true, false, false, true };
@@ -811,6 +812,29 @@ namespace Hd2Qd.LobbyBrowser
                                 "</Grid>";
                         continue;
                     }
+                    if (i == 12)
+                    {
+                        // V36: a room still choosing its loadout shows a green badge in place
+                        // of an age; its words and hover note follow the manager's language
+                        xaml += "<Grid Grid.Column='12' Margin='0,0,16,0' VerticalAlignment='Center'>" +
+                                "<TextBlock Text='{Binding AgeText}' FontFamily='$Mono$' FontSize='12' TextAlignment='Right'" +
+                                " Margin='0' HorizontalAlignment='Right' VerticalAlignment='Center'" +
+                                " Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}'>" +
+                                "<TextBlock.Style><Style TargetType='TextBlock'>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding Loadout}' Value='True'>" +
+                                "<Setter Property='Visibility' Value='Collapsed'/></DataTrigger></Style.Triggers>" +
+                                "</Style></TextBlock.Style></TextBlock>" +
+                                "<Border Background='$Green$' BorderBrush='$TapeInk$' BorderThickness='1' Padding='5,0' Height='20'" +
+                                " HorizontalAlignment='Right' VerticalAlignment='Center' ToolTip='{Binding LoadoutTip}'>" +
+                                "<Border.Style><Style TargetType='Border'>" +
+                                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                                "<Style.Triggers><DataTrigger Binding='{Binding Loadout}' Value='True'>" +
+                                "<Setter Property='Visibility' Value='Visible'/></DataTrigger></Style.Triggers></Style></Border.Style>" +
+                                "<TextBlock Text='{Binding AgeText}' FontSize='11.5' FontWeight='SemiBold' Foreground='$TapeInk$'" +
+                                " Margin='0' VerticalAlignment='Center'/>" +
+                                "</Border></Grid>";
+                        continue;
+                    }
                     var extra = AlignRight[i] ? " TextAlignment='Right' Margin='0,0,16,0'" : "";
                     if (cells[i][2] == "mono") extra += " FontFamily='$Mono$' FontSize='12'";
                     if (cells[i][1] == "SemiBold") extra += " FontWeight='SemiBold'";
@@ -1011,6 +1035,21 @@ namespace Hd2Qd.LobbyBrowser
                 FontSize = 12, Foreground = Theme.B("Ink"), MinWidth = 26,
                 TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
             };
+            var minLoadout = new Border
+            {
+                Background = Tags.Brush("green"), BorderBrush = Theme.B("TapeInk"), BorderThickness = new Thickness(1),
+                Padding = new Thickness(5, 0, 5, 0), Height = 20,
+                VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
+                ToolTip = Words.Get(_lang, "loadout_tip"),
+                Child = new TextBlock
+                {
+                    Text = Words.Get(_lang, "rand_loadout"), FontSize = 11.5, FontWeight = FontWeights.SemiBold,
+                    Foreground = Theme.B("TapeInk"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0),
+                },
+            };
+            var minValueCell = new Grid { VerticalAlignment = VerticalAlignment.Center };
+            minValueCell.Children.Add(minValue);
+            minValueCell.Children.Add(minLoadout);
             var maxValue = new TextBlock
             {
                 FontSize = 12, Foreground = Theme.B("Ink"), MinWidth = 26,
@@ -1032,7 +1071,7 @@ namespace Hd2Qd.LobbyBrowser
             Chrome.Name(cancel, Words.Get(_lang, "rand_cancel"), "rand_cancel");
             var minSlider = new Slider
             {
-                Style = Theme.S("Range"), Minimum = 0, Maximum = 60, Value = min,
+                Style = Theme.S("Range"), Minimum = -1, Maximum = 60, Value = min,
                 IsSnapToTickEnabled = true, TickFrequency = 1, Width = 150,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -1042,19 +1081,28 @@ namespace Hd2Qd.LobbyBrowser
                 IsSnapToTickEnabled = true, TickFrequency = 1, Width = 150,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            DockPanel Row(string label, Slider slider, TextBlock value)
+            DockPanel Row(string label, Slider slider, FrameworkElement value, out TextBlock labelText)
             {
-                var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-                DockPanel.SetDock(value, Dock.Right);
-                row.Children.Add(value);
-                row.Children.Add(new TextBlock
+                labelText = new TextBlock
                 {
                     Text = label, FontSize = 12, Foreground = Theme.B("Muted"),
                     Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-                });
+                };
+                var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+                DockPanel.SetDock(value, Dock.Right);
+                row.Children.Add(value);
+                row.Children.Add(labelText);
                 row.Children.Add(slider);
                 return row;
             }
+            var tip = new TextBlock
+            {
+                Text = Words.Get(_lang, "rand_tip"), FontSize = 12,
+                Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 10, 0, 0),
+            };
+            var minRow = Row(Words.Get(_lang, "rand_min"), minSlider, minValueCell, out var minLabel);
+            var maxRow = Row(Words.Get(_lang, "rand_max"), maxSlider, maxValue, out var maxLabel);
             void Sync()
             {
                 var lo = (int)minSlider.Value;
@@ -1064,8 +1112,17 @@ namespace Hd2Qd.LobbyBrowser
                 _randMax = hi;
                 if (minSlider.Value != lo) minSlider.Value = lo;
                 if (maxSlider.Value != hi) maxSlider.Value = hi;
+                var loadout = lo < 0;
+                minLabel.Text = Words.Get(_lang, loadout ? "rand_min_short" : "rand_min");
                 minValue.Text = lo.ToString(CultureInfo.InvariantCulture);
+                minValue.Visibility = loadout ? Visibility.Collapsed : Visibility.Visible;
+                minLoadout.Visibility = loadout ? Visibility.Visible : Visibility.Collapsed;
+                maxSlider.IsEnabled = !loadout;
+                maxSlider.Opacity = loadout ? 0.35 : 1;
+                maxLabel.Opacity = loadout ? 0.45 : 1;
+                maxValue.Opacity = loadout ? 0.45 : 1;
                 maxValue.Text = hi.ToString(CultureInfo.InvariantCulture);
+                tip.Text = Words.Get(_lang, loadout ? "rand_tip_loadout" : "rand_tip");
                 var matches = RandomJoin.Pool(FilteredRooms(), lo, hi, _selfLobby).Count;
                 count.Text = Words.F(_lang, "rand_count", matches);
                 go.IsEnabled = matches > 0;
@@ -1099,14 +1156,9 @@ namespace Hd2Qd.LobbyBrowser
                         Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 6, 0, 0),
                     },
-                    Row(Words.Get(_lang, "rand_min"), minSlider, minValue),
-                    Row(Words.Get(_lang, "rand_max"), maxSlider, maxValue),
-                    new TextBlock
-                    {
-                        Text = Words.Get(_lang, "rand_tip"), FontSize = 12,
-                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(0, 10, 0, 0),
-                    },
+                    minRow,
+                    maxRow,
+                    tip,
                     count,
                     footer,
                 },
@@ -2753,7 +2805,13 @@ namespace Hd2Qd.LobbyBrowser
                 case Sort.Region: result = string.Compare(a.RegionText, b.RegionText, StringComparison.CurrentCulture); break;
                 case Sort.Ping: result = (a.Ping ?? int.MaxValue).CompareTo(b.Ping ?? int.MaxValue); break;
                 case Sort.Host: result = string.Compare(a.HostText, b.HostText, StringComparison.CurrentCulture); break;
-                default: result = (a.Age < 0 ? long.MaxValue : a.Age).CompareTo(b.Age < 0 ? long.MaxValue : b.Age); break;
+                default:
+                {
+                    var ak = a.Loadout ? long.MinValue : (a.Age < 0 ? long.MaxValue : a.Age);
+                    var bk = b.Loadout ? long.MinValue : (b.Age < 0 ? long.MaxValue : b.Age);
+                    result = ak.CompareTo(bk);
+                    break;
+                }
             }
             if (result == 0) result = string.Compare(a.PlanetText, b.PlanetText, StringComparison.CurrentCulture);
             return _sortDesc ? -result : result;

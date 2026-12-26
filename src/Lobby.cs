@@ -47,6 +47,11 @@ namespace Hd2Qd.LobbyBrowser
         internal long Created = -1;
         internal long Age = -1;
 
+        /// <summary>V36: the host has picked a mission (lobby key 17 difficulty 1-10) but the
+        /// mission has not started yet (lobby key 18 empty or "0") — choosing weapons / drop point.</summary>
+        internal static bool IsLoadout(string created, int diff17) =>
+            (created == "" || created == "0") && diff17 > 0;
+
         /// <summary>A crossplay lobby names its host by PlayFab entity id (lobby key 3, decimal,
         /// written here as 16 hexadecimal digits): the only way to ask PlayFab which platform the
         /// host plays on (Platforms.cs).</summary>
@@ -95,6 +100,9 @@ namespace Hd2Qd.LobbyBrowser
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("AgeText"));
             }
         }
+        /// <summary>V36: the age cell shows a green loadout badge instead of an age.</summary>
+        public bool Loadout { get; set; }
+        public string LoadoutTip { get; set; }
         public string SosText { get; set; }
         public string PingText { get; set; }
         public string PrivacyText { get; set; }
@@ -172,6 +180,7 @@ namespace Hd2Qd.LobbyBrowser
                 : Platform == "psn" ? Words.Get(lang, "plat_psn")
                 : Platform == "xbox" ? Words.Get(lang, "plat_xbox")
                 : "—";
+            LoadoutTip = Words.Get(lang, "loadout_tip");
             RefreshAge();
         }
 
@@ -180,6 +189,12 @@ namespace Hd2Qd.LobbyBrowser
         internal void RefreshAge()
         {
             var lang = _lang ?? "en";
+            if (Loadout)
+            {
+                Age = -1;
+                AgeText = Words.Get(lang, "loadout");
+                return;
+            }
             if (Created <= 0)
             {
                 Age = -1;
@@ -225,6 +240,7 @@ namespace Hd2Qd.LobbyBrowser
             ["host"] = Host ?? "",
             ["age"] = Age,
             ["created"] = Created,
+            ["loadout"] = Loadout,
             ["hostEntity"] = HostEntity ?? "",
             ["platform"] = Platform ?? "",
             ["crossplay"] = Crossplay ?? "",
@@ -259,6 +275,7 @@ namespace Hd2Qd.LobbyBrowser
             room.Host = Text(d, "host");
             room.Age = Number(d, "age", -1);
             room.Created = Long(d, "created", -1);
+            room.Loadout = Flag(d, "loadout");
             room.HostEntity = Text(d, "hostEntity");
             room.Platform = Text(d, "platform");
             room.Crossplay = Text(d, "crossplay");

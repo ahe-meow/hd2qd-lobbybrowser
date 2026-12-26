@@ -492,7 +492,8 @@ namespace Hd2Qd.LobbyBrowser
                          ?? (Tables.PlanetFront.TryGetValue(room.Planet, out var f) ? f : null);
             var key17 = Data(lobby, "17");
             int diff17;
-            room.Difficulty = difficulty > 0 ? difficulty : int.TryParse(key17, out diff17) && diff17 >= 1 && diff17 <= 10 ? diff17 : 0;
+            if (!int.TryParse(key17, out diff17) || diff17 < 1 || diff17 > 10) diff17 = 0;
+            room.Difficulty = difficulty > 0 ? difficulty : diff17;
             room.DifficultyGuess = difficulty == 0 && room.Difficulty > 0;
 
             room.Region = Data(lobby, "21");
@@ -509,6 +510,7 @@ namespace Hd2Qd.LobbyBrowser
             room.Members = _members(_matchmaking, lobby);
             room.Limit = _limit(_matchmaking, lobby);
             var created = Data(lobby, "18");
+            room.Loadout = Room.IsLoadout(created, diff17);
             long at;
             if (long.TryParse(created, out at) && at > 1500000000 && at <= now + 60)
             {

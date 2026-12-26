@@ -71,6 +71,7 @@ namespace Hd2Qd.LobbyBrowser
                 .Replace("$Yellow$", Hex("Yellow"))
                 .Replace("$YellowWash$", Hex("YellowWash"))
                 .Replace("$Blue$", Hex("Blue"))
+                .Replace("$Green$", Hex("Green"))
                 .Replace("$TapeInk$", Hex("TapeInk"))
                 .Replace("$Band$", Hex("Band"))
                 .Replace("$Ui$", Font("Ui").Source)
