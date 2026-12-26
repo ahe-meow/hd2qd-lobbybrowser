@@ -615,8 +615,8 @@ namespace Hd2Qd.Verify
                     "tag_export", "tag_import", "tag_export_title", "tag_import_title", "tag_exported", "tag_export_failed",
                     "tag_import_summary", "tag_import_merge", "tag_import_replace", "tag_import_merged", "tag_import_replaced",
                     "tag_import_failed", "tag_import_too_many", "tag_import_truncated", "tag_import_skipped",
-                    "tag_migrate_title", "tag_migrate_body", "tag_migrate_go", "tag_migrate_later", "tag_migrated",
-                    "tag_migrate_failed", "tag_migrate_delete_failed", "filter_cross_all", "cross_off", "cross_tip_now",
+                    "tag_import_upstream_note", "tag_import_preset_failed", "tag_import_delete_failed",
+                    "filter_cross_all", "cross_off", "cross_tip_now",
                     "cross_tip", "cross_only", "cross_exclude", "filter_mission_n",
                 };
                 var wordsOk = keys.All(k => enText.Contains("\"" + k + "\"") && zhText.Contains("\"" + k + "\""));
@@ -629,7 +629,8 @@ namespace Hd2Qd.Verify
                 var captureAt = page.IndexOf("chip.CaptureMouse();", StringComparison.Ordinal);
                 var lineAt = page.IndexOf("line = new Border", StringComparison.Ordinal);
                 var wired = page.Contains("void PickTags()") && page.Contains("void OpenTagCard(")
-                    && page.Contains("void ShowMigrationPrompt()") && page.Contains("void SyncCrossButton()")
+                    && !page.Contains("void ShowMigrationPrompt()") && page.Contains("void SyncCrossButton()")
+                    && page.Contains("string FinishUpstreamImport(") && page.Contains("Tags.ReadImport(")
                     && page.Contains("Tags.Matches(_tags, room, _tagSel, _tagEx)")
                     && page.Contains("room.Crossplay == \"0\"")
                     && !page.Contains("void PickFollows()") && !page.Contains("void PickFollowTag(")
@@ -2702,12 +2703,10 @@ namespace Hd2Qd.Verify
                 var export = tagsType.GetMethod("ExportJson", flags);
                 var readExport = tagsType.GetMethod("ReadExport", flags);
                 var merge = tagsType.GetMethod("Merge", flags);
-                var hasLegacy = tagsType.GetMethod("HasLegacy", flags);
-                var migrateLegacy = tagsType.GetMethod("MigrateLegacy", flags);
+                var readImport = tagsType.GetMethod("ReadImport", flags);
                 if (palette == null || defaultColor == null || newTag == null || rename == null || attach == null
                     || detach == null || deleteTag == null || hostTags == null || matches == null || save == null
-                    || load == null || export == null || readExport == null || merge == null || hasLegacy == null
-                    || migrateLegacy == null)
+                    || load == null || export == null || readExport == null || merge == null || readImport == null)
                 { Check("tag library core", false, "Tags members missing"); return; }
 
                 var lib = Activator.CreateInstance(libType, true);
@@ -2826,30 +2825,31 @@ namespace Hd2Qd.Verify
                 var longOk = (bool)readExport.Invoke(null, longArgs) && (int)longArgs[3] == 1
                     && ((System.Collections.IList)((System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(longArgs[1]))["76561198055677224"]).Count == 10;
 
-                // legacy follows.json migration: duplicate slot names merge, colours follow slot order,
+                // upstream follows import via ReadImport: duplicate slot names merge, colours follow slot order,
                 // ids get one tag, legacy array format gets 默认
-                var legacyHome = Path.Combine(Home(), "legacy-" + Guid.NewGuid().ToString("N"));
-                var legacyDir = Path.Combine(legacyHome, "lobbybrowser");
-                Directory.CreateDirectory(legacyDir);
-                File.WriteAllText(Path.Combine(legacyDir, "follows.json"),
-                    "{\"tags\":[\"好友\",\"常玩\",\"好友\"],\"ids\":{\"76561198055677224\":2,\"e:abcdef1234567890\":1}}");
-                var legacySeen = (bool)hasLegacy.Invoke(null, new object[] { legacyHome });
-                var legArgs = new object[] { legacyHome, null, null, 0, 0, null };
-                var legacyLib = migrateLegacy.Invoke(null, legArgs);
+                var legacyRaw = "{\"tags\":[\"好友\",\"常玩\",\"好友\"],\"ids\":{\"76561198055677224\":2,\"e:abcdef1234567890\":1}}";
+                var legArgs = new object[] { legacyRaw, null, 0, 0, null, false, null };
+                var legacyOkRead = (bool)readImport.Invoke(null, legArgs);
+                var legacyLib = legArgs[1];
                 var legTags = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(legacyLib);
                 var legHosts = (System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(legacyLib);
-                var legSlotIds = (Dictionary<int, string>)legArgs[1];
+                var legSlots = (string[])legArgs[4];
                 var legHost1 = legHosts.Contains("76561198055677224") ? ((System.Collections.IList)legHosts["76561198055677224"]).Cast<string>().ToList() : new List<string>();
-                var legacyOk = legacySeen && legTags.Count == 2 && legSlotIds[0] == legSlotIds[2] && legSlotIds[0] != legSlotIds[1]
-                    && legHost1.SequenceEqual(new[] { legSlotIds[2] }) && ((System.Collections.IList)legHosts["e:ABCDEF1234567890"]).Cast<string>().FirstOrDefault() == legSlotIds[1]
-                    && (int)legArgs[3] == 2 && (int)legArgs[4] == 2;
-                var legacyHome2 = Path.Combine(Home(), "legacy2-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(Path.Combine(legacyHome2, "lobbybrowser"));
-                File.WriteAllText(Path.Combine(legacyHome2, "lobbybrowser", "follows.json"),
-                    "{\"tags\":[\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"],\"ids\":[\"76561198055677224\"]}");
-                var leg2 = migrateLegacy.Invoke(null, new object[] { legacyHome2, null, null, 0, 0, null });
-                var leg2Tags = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(leg2);
-                var legacyListOk = leg2Tags.Count == 1 && (string)tagType.GetField("Name", inst).GetValue(leg2Tags[0]) == "默认";
+                var slotIds = legTags.Cast<object>().ToDictionary(t => (string)tagType.GetField("Name", inst).GetValue(t), t => (string)tagType.GetField("Id", inst).GetValue(t));
+                var legacyOk = legacyOkRead && (bool)legArgs[5] && legTags.Count == 2 && legSlots[0] == "好友" && legSlots[2] == "好友"
+                    && legHost1.SequenceEqual(new[] { slotIds["好友"] })
+                    && ((System.Collections.IList)legHosts["e:ABCDEF1234567890"]).Cast<string>().FirstOrDefault() == slotIds["常玩"]
+                    && (int)legArgs[2] == 0 && (int)legArgs[3] == 0;
+                var legacyArrayRaw = "{\"tags\":[\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"],\"ids\":[\"76561198055677224\"]}";
+                var leg2Args = new object[] { legacyArrayRaw, null, 0, 0, null, false, null };
+                var legacyListOk = (bool)readImport.Invoke(null, leg2Args);
+                var leg2Tags = (System.Collections.IList)libType.GetField("Tags", inst).GetValue(leg2Args[1]);
+                legacyListOk = legacyListOk && (bool)leg2Args[5] && leg2Tags.Count == 1
+                    && (string)tagType.GetField("Name", inst).GetValue(leg2Tags[0]) == "默认";
+                var ownArgs = new object[] { fileJson, null, 0, 0, null, false, null };
+                var ownRead = (bool)readImport.Invoke(null, ownArgs);
+                var ownImportOk = ownRead && !(bool)ownArgs[5] && ownArgs[4] == null
+                    && ((System.Collections.IList)libType.GetField("Tags", inst).GetValue(ownArgs[1])).Count == 3;
 
                 // presets: new fields survive save/load, old fields are not written, legacy resolves
                 var presetType = asm.GetType("Hd2Qd.LobbyBrowser.Preset");
@@ -2917,20 +2917,24 @@ namespace Hd2Qd.Verify
                 missions.Add(unknownName);
                 var unknownOk = MM(m3) && !MM(m1);
 
-                // page-level migration: writes tags.json, rewrites presets, deletes follows.json
+                // page-level upstream import: converts presets and deletes the local follows.json
                 var migHome = Path.Combine(Home(), "migrate-flow-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(Path.Combine(migHome, "lobbybrowser"));
-                File.WriteAllText(Path.Combine(migHome, "lobbybrowser", "follows.json"),
-                    "{\"tags\":[\"好友\",\"常玩\"],\"ids\":{\"76561198055677224\":0}}");
+                var migFollows = Path.Combine(migHome, "lobbybrowser", "follows.json");
+                File.WriteAllText(migFollows, "{\"tags\":[\"好友\",\"常玩\"],\"ids\":{\"76561198055677224\":0}}");
                 File.WriteAllText(Path.Combine(migHome, "lobbybrowser", "presets.json"), "[{\"name\":\"p\",\"followTags\":[0]}]");
                 var migPage = NewLobbyPage(asm, pageType, migHome);
-                pageType.GetMethod("MigrateFollowsNow", inst).Invoke(migPage, null);
-                var migLib = load.Invoke(null, new object[] { migHome });
+                var migArgs = new object[] { File.ReadAllText(migFollows), null, 0, 0, null, false, null };
+                var migParsed = (bool)readImport.Invoke(null, migArgs);
+                var migLib = migArgs[1];
+                var migSlots = (string[])migArgs[4];
+                pageType.GetField("_tags", inst).SetValue(migPage, migLib);
+                var finishImport = pageType.GetMethod("FinishUpstreamImport", inst);
+                finishImport.Invoke(migPage, new object[] { migSlots, migFollows });
                 var migHosts = (System.Collections.IDictionary)libType.GetField("Hosts", inst).GetValue(migLib);
                 var migPresetText = File.Exists(Path.Combine(migHome, "lobbybrowser", "presets.json"))
                     ? File.ReadAllText(Path.Combine(migHome, "lobbybrowser", "presets.json")) : "";
-                var migrationFlowOk = !File.Exists(Path.Combine(migHome, "lobbybrowser", "follows.json"))
-                    && File.Exists(Path.Combine(migHome, "lobbybrowser", "tags.json"))
+                var migrationFlowOk = migParsed && !File.Exists(migFollows)
                     && migHosts.Contains("76561198055677224") && migPresetText.Contains("tagIncludes")
                     && !migPresetText.Contains("followTags");
 
@@ -2941,8 +2945,8 @@ namespace Hd2Qd.Verify
                 Check("tag export and merge",
                     mergeRules && overRefused && longOk,
                     "rules=" + mergeRules + " over=" + overRefused + " long=" + longOk);
-                Check("legacy follows migrate", legacyOk && legacyListOk && migrationFlowOk,
-                    "legacy=" + legacyOk + " list=" + legacyListOk + " flow=" + migrationFlowOk);
+                Check("upstream follows import", legacyOk && legacyListOk && ownImportOk && migrationFlowOk,
+                    "legacy=" + legacyOk + " list=" + legacyListOk + " own=" + ownImportOk + " flow=" + migrationFlowOk);
                 Check("preset tag fields and migration", presetNewOk && resolveOk, "new=" + presetNewOk + " resolve=" + resolveOk);
                 Check("mission filter matches display name", emptyAll && namedOk && unknownOk,
                     "empty=" + emptyAll + " named=" + namedOk + " unknown=" + unknownOk);
@@ -3012,9 +3016,9 @@ namespace Hd2Qd.Verify
                     && !page.Contains("DressFollows") && !page.Contains("FollowBook") && !page.Contains("Follows.")
                     && !page.Contains("Tag='follow'") && !en.Contains("\"follows_open\"") && !zh.Contains("\"follows_open\"")
                     && !en.Contains("\"filter_follow_all\"") && !zh.Contains("\"filter_follow_all\"");
-                var migrates = tags.Contains("MigrateLegacy(") && tags.Contains("DeleteLegacy(")
-                    && page.Contains("ShowMigrationPrompt()") && page.Contains("MigrateFollowsNow()")
-                    && page.Contains("Tags.DeleteLegacy(");
+                var migrates = tags.Contains("ReadImport(") && tags.Contains("DeleteLegacy(")
+                    && page.Contains("Tags.ReadImport(") && page.Contains("FinishUpstreamImport(")
+                    && !page.Contains("ShowMigrationPrompt") && !page.Contains("MigrateFollowsNow");
                 Check("old follow interface is gone, migration remains", gone && migrates,
                     "gone=" + gone + " migrates=" + migrates);
             }

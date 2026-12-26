@@ -90,8 +90,10 @@ host's tags. The **Tags** filter card gives every library tag the tri-state tick
 its count in current results; hovering a row shows ✎ for editing or deleting a tag, and **Export** /
 **Import** read and write a JSON file (`version`, `tags`, `hosts`) with merge-by-name or overwrite. A
 host whose lobby publishes neither id shows a dash; adding tags waits for the host-name lookup to finish
-(its failure still allows tagging and shows a dash as the name). When the old `follows.json` exists the window
-offers to migrate it into `tags.json`, converting old presets and deleting the old file. **Crossplay** is
+(its failure still allows tagging and shows a dash as the name). Import also accepts an upstream
+follows file (tag slot names plus host ids, including the older host array), converting its slots into
+tags, converting old preset follow-slot choices, and deleting the plugin's own old `follows.json` when
+that is the file imported; a follows file on disk no longer triggers a startup prompt. **Crossplay** is
 a three-state button right of SOS: no filter, only crossplay-enabled rooms, or hide them (yellow fill and
 hazard stripes); clicking cycles the states at once. The **Platform** picker between Variant and Region
 filters locally by Steam, PSN, Xbox or Unknown (rooms whose platform lookup gave no answer); while crossplay
@@ -357,8 +359,9 @@ GitHub：<https://github.com/QLongYan/HD2LobbyBrowser>
 30 个的共享标签库；每个标签有稳定 ID、唯一名称（≤20 字）和十色色板中的一色（原六色加红、粉、天蓝、青柠），可在标签筛选卡片里改名
 改色。卡片里的 ✕ 第一次点击进入待删、第二次点击才从该房主移除；按住拖动可排序。**标签**筛选卡片沿用三态
 勾选（包含 / 排除）并显示当前结果里的房主数；行悬停出现 ✎ 可编辑或删除标签，底部**导出 / 导入**读写 JSON
-文件（`version`、`tags`、`hosts`），可选择按名称合并或覆盖。两个标识都没有的房主显示横线；打标签会等房主昵称结论产生（获取失败仍可打标签，昵称显示横线）。发现旧
-`follows.json` 时窗口会提示迁移到 `tags.json`，转换旧预设后删除旧文件。**跨平台**变成 SOS 右侧的三态按钮：
+文件（`version`、`tags`、`hosts`），可选择按名称合并或覆盖；导入同时接受上游关注文件（标签槽名称 + 房主 id，含旧的房主数组格式），
+将槽位转换为标签并转换旧预设里的标签槽选择，导入的就是本插件旧 `follows.json` 时成功后删除该文件；磁盘上存在旧
+`follows.json` 时不再弹启动提示。两个标识都没有的房主显示横线；打标签会等房主昵称结论产生（获取失败仍可打标签，昵称显示横线）。**跨平台**变成 SOS 右侧的三态按钮：
 不过滤 / 只看开启跨平台 / 不看开启跨平台（黄底与斜纹区分），点击循环并立即筛选。**平台**筛选位于变种与地区之间，
 可选 Steam / PSN / Xbox / 未知（未知 = 未获取到平台信息的房间），只作用于已有结果；不看开启跨平台时固定为
 Steam + 未知并禁用。**任务**面板按显示名把

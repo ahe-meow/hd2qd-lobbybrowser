@@ -328,14 +328,19 @@ namespace Hd2Qd.LobbyBrowser
             }
         }
 
-        /// <summary>Strict reader for an export file. Structure errors refuse the whole file;
-        /// unknown colours fall back to an unused palette colour; bad host ids and unknown tag
+        /// <summary>Strict reader for an import file: this plugin's export format (version 1,
+        /// tags as objects and hosts) or the upstream follows format (tags as slot names and ids
+        /// as host → slot, including the older host array). Structure errors refuse the whole
+        /// file; unknown colours fall back to an unused palette colour; bad host ids and unknown
         /// references are skipped; host lists over 10 are cut to 10 and counted.</summary>
-        internal static bool ReadExport(string json, out TagLibrary lib, out int skipped, out int truncated, out string error)
+        internal static bool ReadImport(string json, out TagLibrary lib, out int skipped, out int truncated,
+            out string[] slotNames, out bool upstream, out string error)
         {
             lib = null;
             skipped = 0;
             truncated = 0;
+            slotNames = null;
+            upstream = false;
             error = null;
             Dictionary<string, object> parsed;
             try
@@ -348,6 +353,27 @@ namespace Hd2Qd.LobbyBrowser
                 return false;
             }
             if (parsed == null) { error = "not a JSON object"; return false; }
+            if (parsed.ContainsKey("ids") && !parsed.ContainsKey("hosts"))
+            {
+                upstream = true;
+                return ReadUpstream(parsed, out lib, out skipped, out slotNames, out error);
+            }
+            return ReadOwn(parsed, out lib, out skipped, out truncated, out error);
+        }
+
+        internal static bool ReadExport(string json, out TagLibrary lib, out int skipped, out int truncated, out string error)
+        {
+            string[] ignored;
+            bool upstream;
+            return ReadImport(json, out lib, out skipped, out truncated, out ignored, out upstream, out error);
+        }
+
+        static bool ReadOwn(Dictionary<string, object> parsed, out TagLibrary lib, out int skipped, out int truncated, out string error)
+        {
+            lib = null;
+            skipped = 0;
+            truncated = 0;
+            error = null;
             if (!parsed.TryGetValue("version", out var version) || version == null || Convert.ToInt32(version) != 1)
             { error = "unsupported version"; return false; }
             if (!parsed.TryGetValue("tags", out var tagsValue) || !(tagsValue is IList tags) || tags == null)
@@ -401,6 +427,76 @@ namespace Hd2Qd.LobbyBrowser
         }
 
         static int CountDistinct(IList ids) => ids.Cast<object>().Select(Convert.ToString).Distinct().Count();
+
+        /// <summary>Upstream's follows.json import: named slots become tags (colours by slot
+        /// order, duplicate names merged), each host takes its slot's tag; the older host array
+        /// puts every host in a 默认 tag. Slot names are returned for old preset resolution.</summary>
+        static bool ReadUpstream(Dictionary<string, object> parsed, out TagLibrary lib, out int skipped,
+            out string[] slotNames, out string error)
+        {
+            lib = new TagLibrary();
+            skipped = 0;
+            slotNames = new string[9];
+            for (var i = 0; i < slotNames.Length; i++) slotNames[i] = "";
+            error = null;
+            var slotTagIds = new Dictionary<int, string>();
+            if (parsed.TryGetValue("tags", out var tags) && tags is IList list)
+            {
+                var i = 0;
+                foreach (var entry in list)
+                {
+                    if (i >= 9) break;
+                    var name = entry != null ? Convert.ToString(entry).Trim() : "";
+                    if (name.Length > NameMax) name = name.Substring(0, NameMax);
+                    slotNames[i] = name;
+                    if (name != "")
+                    {
+                        var tag = ByName(lib, name);
+                        if (tag == null) tag = NewTag(lib, name, DefaultColor(lib), out _);
+                        if (tag != null) slotTagIds[i] = tag.Id;
+                    }
+                    i++;
+                }
+            }
+            if (!parsed.TryGetValue("ids", out var ids))
+            {
+                error = "ids missing";
+                lib = null;
+                return false;
+            }
+            if (ids is Dictionary<string, object> map)
+            {
+                foreach (var pair in map)
+                {
+                    if (!ValidHostId(pair.Key)) { skipped++; continue; }
+                    int slot;
+                    try { slot = Convert.ToInt32(pair.Value, CultureInfo.InvariantCulture); }
+                    catch { skipped++; continue; }
+                    string tagId;
+                    if (!slotTagIds.TryGetValue(slot, out tagId)) { skipped++; continue; }
+                    lib.Hosts[pair.Key] = new List<string> { tagId };
+                }
+            }
+            else if (ids is IList legacy)
+            {
+                var tag = ByName(lib, "默认") ?? NewTag(lib, "默认", DefaultColor(lib), out _);
+                if (tag != null)
+                    foreach (var entry in legacy)
+                    {
+                        var key = Convert.ToString(entry);
+                        if (!ValidHostId(key)) { skipped++; continue; }
+                        if (!lib.Hosts.ContainsKey(key)) lib.Hosts[key] = new List<string> { tag.Id };
+                    }
+            }
+            else
+            {
+                error = "ids must be an object or array";
+                lib = null;
+                return false;
+            }
+            lib.SkippedCount = skipped;
+            return true;
+        }
 
         /// <summary>Merge a validated file into the local library: tags match by name (the local
         /// tag, id and colour win), new names create tags with the file colour, host tag lists
@@ -464,111 +560,6 @@ namespace Hd2Qd.LobbyBrowser
             }
             merged = result;
             return true;
-        }
-
-        internal static bool LegacyStats(string home, out int hostCount, out int slotCount)
-        {
-            hostCount = 0;
-            slotCount = 0;
-            try
-            {
-                var path = LegacyPathOf(home);
-                if (!File.Exists(path)) return false;
-                var parsed = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
-                if (parsed == null) return false;
-                if (parsed.TryGetValue("tags", out var tags) && tags is IList list)
-                    foreach (var entry in list)
-                    {
-                        var name = entry != null ? Convert.ToString(entry).Trim() : "";
-                        if (name != "") slotCount++;
-                    }
-                if (parsed.TryGetValue("ids", out var ids))
-                {
-                    if (ids is Dictionary<string, object> map)
-                        foreach (var pair in map) if (ValidHostId(pair.Key)) hostCount++;
-                    else if (ids is IList legacy)
-                        foreach (var entry in legacy) if (ValidHostId(Convert.ToString(entry))) hostCount++;
-                }
-                return hostCount > 0 || slotCount > 0;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        internal static bool HasLegacy(string home) => LegacyStats(home, out _, out _);
-
-        /// <summary>Reads follows.json into a fresh library: each named slot becomes a tag
-        /// (colours by slot order, duplicate names merged), each host gets its slot's tag, and
-        /// the legacy array format puts every host in a 默认 tag. Does not write or delete anything.</summary>
-        internal static TagLibrary MigrateLegacy(string home, out Dictionary<int, string> slotTagIds,
-            out string[] slotNames, out int tagCount, out int hostCount, out string error)
-        {
-            slotTagIds = new Dictionary<int, string>();
-            slotNames = new string[9];
-            tagCount = 0;
-            hostCount = 0;
-            error = null;
-            var lib = new TagLibrary();
-            try
-            {
-                var path = LegacyPathOf(home);
-                if (!File.Exists(path)) { error = "follows.json not found"; return lib; }
-                var parsed = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
-                if (parsed == null) { error = "follows.json is not an object"; return lib; }
-                for (var i = 0; i < slotNames.Length; i++) slotNames[i] = "";
-                if (parsed.TryGetValue("tags", out var tags) && tags is IList list)
-                {
-                    var i = 0;
-                    foreach (var entry in list)
-                    {
-                        if (i >= 9) break;
-                        var name = entry != null ? Convert.ToString(entry).Trim() : "";
-                        if (name.Length > NameMax) name = name.Substring(0, NameMax);
-                        slotNames[i] = name;
-                        if (name != "")
-                        {
-                            var tag = ByName(lib, name);
-                            if (tag == null) tag = NewTag(lib, name, DefaultColor(lib), out _);
-                            if (tag != null) slotTagIds[i] = tag.Id;
-                        }
-                        i++;
-                    }
-                }
-                if (parsed.TryGetValue("ids", out var ids))
-                {
-                    if (ids is Dictionary<string, object> map)
-                    {
-                        foreach (var pair in map)
-                        {
-                            if (!ValidHostId(pair.Key)) continue;
-                            int slot;
-                            try { slot = Convert.ToInt32(pair.Value); }
-                            catch { continue; }
-                            if (!slotTagIds.TryGetValue(slot, out var tagId)) continue;
-                            lib.Hosts[pair.Key] = new List<string> { tagId };
-                        }
-                    }
-                    else if (ids is IList legacy)
-                    {
-                        var tag = ByName(lib, "默认") ?? NewTag(lib, "默认", DefaultColor(lib), out _);
-                        if (tag != null)
-                            foreach (var entry in legacy)
-                            {
-                                var key = Convert.ToString(entry);
-                                if (ValidHostId(key)) lib.Hosts[key] = new List<string> { tag.Id };
-                            }
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                error = e.Message;
-            }
-            tagCount = lib.Tags.Count;
-            hostCount = lib.Hosts.Count;
-            return lib;
         }
 
         internal static string DeleteLegacy(string home)

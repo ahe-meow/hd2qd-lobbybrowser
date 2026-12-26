@@ -44,9 +44,9 @@ _Avoid_: follows.json, 关注文档
 The in-card state opened by the tag card's + button: a search and new-tag field over the library tags not yet on the host. Picking one attaches it at the end of the host's tag list; a typed name that matches no library tag offers creating a new tag with a palette colour and attaching it. Creating is unavailable while the library holds 30 tags; the same tag cannot be attached twice to one host.
 _Avoid_: 标签下拉框, 标签选择器
 
-**旧关注数据迁移 (Follow migration)**:
-When an old follows file is present, the plugin prompts to convert its tag slots and followed hosts into the tag library. Confirming migration converts the old preset follow choices as well and deletes the old file. The follow system has no interface of its own; only the migration reader remains.
-_Avoid_: 关注兼容模式, 双轨
+**旧关注数据导入 (Upstream follows import)**:
+The tag filter's Import button accepts both this plugin's tag export file and an upstream follows file (tag slot names plus host ids, including the older host array). Importing an upstream file converts its slots into tags and converts old preset follow-slot choices as well; importing the plugin's own old follows.json also deletes that file after success. A follows file on disk no longer triggers a startup prompt.
+_Avoid_: 关注兼容模式, 双轨, 迁移提示
 
 ## Filters
 

@@ -471,13 +471,10 @@ namespace Hd2Qd.LobbyBrowser
             {
                 if (e.Key == Key.Escape && _tagCard != null) { CloseTagCard(); e.Handled = true; }
             };
-            // the first open of the process says who wrote this, unless old follows data is waiting
+            // the first open of the process says who wrote this
             Root.Loaded += (s, e) =>
             {
-                var legacy = Tags.LegacyStats(_home, out _, out _);
-                if (legacy) _aboutShown = true;
-                if (legacy) Root.Dispatcher.BeginInvoke(new Action(ShowMigrationPrompt), DispatcherPriority.ApplicationIdle);
-                else if (!_aboutShown)
+                if (!_aboutShown)
                 {
                     _aboutShown = true;
                     Root.Dispatcher.BeginInvoke(new Action(PickAbout), DispatcherPriority.ApplicationIdle);
@@ -1384,12 +1381,13 @@ namespace Hd2Qd.LobbyBrowser
                 string raw;
                 try { raw = File.ReadAllText(dialog.FileName); }
                 catch (Exception e) { SetStatus(Words.F(_lang, "tag_import_failed", e.Message)); return; }
-                if (!Tags.ReadExport(raw, out var fileLib, out var skipped, out var truncated, out var error))
+                if (!Tags.ReadImport(raw, out var fileLib, out var skipped, out var truncated,
+                    out var slotNames, out var upstream, out var error))
                 {
                     SetStatus(Words.F(_lang, "tag_import_failed", error));
                     return;
                 }
-                ShowImport(fileLib, skipped, truncated);
+                ShowImport(fileLib, skipped, truncated, slotNames, dialog.FileName);
             }
 
             void ShowList()
@@ -1614,7 +1612,7 @@ namespace Hd2Qd.LobbyBrowser
                 input.Focus();
             }
 
-            void ShowImport(TagLibrary fileLib, int skipped, int truncated)
+            void ShowImport(TagLibrary fileLib, int skipped, int truncated, string[] slotNames, string importPath)
             {
                 var error = new TextBlock
                 {
@@ -1630,6 +1628,7 @@ namespace Hd2Qd.LobbyBrowser
                     var notes = "";
                     if (trunc > 0) notes += " · " + Words.F(_lang, "tag_import_truncated", trunc);
                     if (skip > 0) notes += " · " + Words.F(_lang, "tag_import_skipped", skip);
+                    if (slotNames != null) notes += FinishUpstreamImport(slotNames, importPath);
                     SetStatus(status + notes);
                     ShowList();
                 }
@@ -1679,6 +1678,12 @@ namespace Hd2Qd.LobbyBrowser
                     Text = Words.F(_lang, "tag_import_summary", fileLib.Tags.Count, fileLib.Hosts.Count, _tags.Tags.Count, _tags.Hosts.Count),
                     FontSize = 12, Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
                 });
+                if (slotNames != null)
+                    body.Children.Add(new TextBlock
+                    {
+                        Text = Words.Get(_lang, "tag_import_upstream_note"), FontSize = 12,
+                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                    });
                 body.Children.Add(error);
                 body.Children.Add(footer);
             }
@@ -2160,81 +2165,6 @@ namespace Hd2Qd.LobbyBrowser
             "<Setter Property='Foreground' Value='$TapeInk$'/></Trigger>" +
             "</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>");
 
-        void ShowMigrationPrompt()
-        {
-            if (_closed) return;
-            if (!Tags.LegacyStats(_home, out var hosts, out var slots)) return;
-            CloseFloats();
-            var popup = new Popup
-            {
-                PlacementTarget = Root, Placement = PlacementMode.Center, StaysOpen = false,
-                AllowsTransparency = true, PopupAnimation = PopupAnimation.None,
-            };
-            var migrate = new Button
-            {
-                Content = Words.Get(_lang, "tag_migrate_go"), Style = Theme.S("Primary"),
-                MinHeight = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0),
-            };
-            Chrome.Name(migrate, Words.Get(_lang, "tag_migrate_go"), "tag_migrate_go");
-            var later = new Button
-            {
-                Content = Words.Get(_lang, "tag_migrate_later"), Style = Theme.S("Ghost"),
-                MinHeight = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
-            };
-            Chrome.Name(later, Words.Get(_lang, "tag_migrate_later"), "tag_migrate_later");
-            later.Click += (s, e) => popup.IsOpen = false;
-            migrate.Click += (s, e) =>
-            {
-                popup.IsOpen = false;
-                MigrateFollowsNow();
-            };
-            var footer = new StackPanel
-            {
-                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 12, 0, 0), Children = { migrate, later },
-            };
-            var body = new StackPanel
-            {
-                Children =
-                {
-                    Chrome.Title(Words.Get(_lang, "tag_migrate_title")),
-                    new TextBlock
-                    {
-                        Text = Words.F(_lang, "tag_migrate_body", hosts, slots), FontSize = 12,
-                        Foreground = Theme.B("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
-                    },
-                    footer,
-                },
-            };
-            var card = Theme.SolidCard(body, 16);
-            card.Width = 380;
-            popup.Child = card;
-            popup.IsOpen = true;
-            _openPopup = popup;
-            WatchPopup(popup);
-        }
-
-        void MigrateFollowsNow()
-        {
-            var lib = Tags.MigrateLegacy(_home, out _, out var slotNames, out var tagCount, out var hostCount, out var error);
-            if (error != null) { SetStatus(Words.F(_lang, "tag_migrate_failed", error)); return; }
-            var saveError = Tags.Save(_home, lib);
-            if (saveError != null) { SetStatus(Words.F(_lang, "tag_migrate_failed", saveError)); return; }
-            _tags = lib;
-            // old preset follow slots and mission hashes are converted while the slot names are in hand
-            var presets = Presets.Load(_home);
-            Presets.ResolveAll(presets, _tags, slotNames, _lang, _rooms);
-            if (presets.Count > 0 || File.Exists(Presets.PathOf(_home)))
-            {
-                var presetError = Presets.Save(_home, presets);
-                if (presetError != null) { SetStatus(Words.F(_lang, "tag_migrate_failed", presetError)); return; }
-            }
-            var deleteError = Tags.DeleteLegacy(_home);
-            OnTagsChanged();
-            if (deleteError != null) { SetStatus(Words.F(_lang, "tag_migrate_delete_failed", deleteError)); return; }
-            SetStatus(Words.F(_lang, "tag_migrated", tagCount, hostCount));
-        }
-
         void DressTags()
         {
             foreach (var room in _rooms)
@@ -2262,6 +2192,43 @@ namespace Hd2Qd.LobbyBrowser
                     room.SetTag("", "", null, Words.Get(_lang, "tag_wait_name"), false, false, true);
                 }
             }
+        }
+
+        /// <summary>After an upstream follows import succeeds: convert old presets' follow slots
+        /// with the file's slot names, and delete the plugin's own old follows.json when that
+        /// was the file imported.</summary>
+        string FinishUpstreamImport(string[] slotNames, string importPath)
+        {
+            var notes = "";
+            try
+            {
+                var presets = Presets.Load(_home);
+                Presets.ResolveAll(presets, _tags, slotNames, _lang, _rooms);
+                if (presets.Count > 0 || File.Exists(Presets.PathOf(_home)))
+                {
+                    var presetError = Presets.Save(_home, presets);
+                    if (presetError != null) notes += " · " + Words.F(_lang, "tag_import_preset_failed", presetError);
+                }
+            }
+            catch (Exception e)
+            {
+                notes += " · " + Words.F(_lang, "tag_import_preset_failed", e.Message);
+            }
+            try
+            {
+                var legacyPath = Tags.LegacyPathOf(_home);
+                if (!string.IsNullOrEmpty(importPath) && File.Exists(legacyPath)
+                    && string.Equals(Path.GetFullPath(importPath), Path.GetFullPath(legacyPath), StringComparison.OrdinalIgnoreCase))
+                {
+                    var deleteError = Tags.DeleteLegacy(_home);
+                    if (deleteError != null) notes += " · " + Words.F(_lang, "tag_import_delete_failed", deleteError);
+                }
+            }
+            catch (Exception e)
+            {
+                notes += " · " + Words.F(_lang, "tag_import_delete_failed", e.Message);
+            }
+            return notes;
         }
 
         void OnTagsChanged()
